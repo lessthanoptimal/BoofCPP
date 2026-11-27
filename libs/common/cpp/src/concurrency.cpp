@@ -2,9 +2,10 @@
 
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <condition_variable>
-#include <deque>
 #include <exception>
+#include <memory>
 #include <mutex>
 #include <stdexcept>
 #include <string>
@@ -24,105 +25,314 @@ namespace {
     /// See BoofConcurrency::testing_loops()
     thread_local uint64_t testing_loops_run = 0;
 
-    /// The blocks of one loop_blocks() call. Each thread that works on it takes the next block until none are left
+    /// The blocks of one loop_blocks() call, in one or more parts. Each thread that works on it takes the next block
+    /// of its own part, then of the other parts, until none are left
     struct Job {
+        /// A range that threads take blocks from
+        struct Part {
+            alignas(64) std::atomic<uint64_t> next;   // start of the next block, on its own cache line
+            uint64_t end;
+        };
+
         const std::function<void(uint32_t, uint32_t)>* block;
-        uint64_t end;
         uint64_t size;                    // block size, or smallest block size with Guided
-        uint64_t guided_divisor;          // Guided blocks are the remaining range divided by this, 0 with Fixed
-        std::atomic<uint64_t> next;       // start of the next block
-        uint32_t remaining;               // threads that haven't finished. Guarded by Pool::mutex
+        uint64_t multiplier;              // Guided's multiplier(), 0 with Fixed
+        uint32_t parts;
+        alignas(64) std::atomic<uint32_t> drained;   // parts whose last block a thread has taken
+        std::unique_ptr<Part[]> part;     // allocated by Pool for the most threads a job can have
         std::exception_ptr error;         // first exception a block threw. Guarded by Pool::mutex
 
-        /// Size of the block that starts at 'i0'
-        uint64_t size_at( uint64_t i0 ) const {
-            return guided_divisor == 0 ? size : std::max(size, (end - i0)/guided_divisor);
+        /// Splits [begin, end) into 'count' parts of nearly equal length
+        void split( uint64_t begin, uint64_t end, uint32_t count ) {
+            parts = count;
+            drained = 0;
+            for (uint32_t k = 0; k < count; k++) {
+                part[k].next = begin + (end - begin)*k/count;
+                part[k].end = begin + (end - begin)*(k + 1)/count;
+            }
         }
 
-        /// Runs blocks until none are left. Returns the exception a block threw, which skips the remaining blocks
-        std::exception_ptr run() {
+        /// End of the block that starts at 'i0' in 'p'. [pool:guided-size]
+        uint64_t block_end( const Part& p, uint64_t i0 ) const {
+            if (multiplier == 0)
+                return std::min(p.end, i0 + size);
+            // The part's remaining range divided by multiplier, scaled by the fraction of parts not yet drained, so
+            // once other threads are done with their parts the blocks of those left get smaller. Taking a block
+            // writes no line that other threads share, except the last block of a part
+            const uint64_t undrained = parts - drained.load(std::memory_order_relaxed);
+            const uint64_t i1 = i0 + std::max(size, (p.end - i0)*undrained/(multiplier*parts));
+            // The last block takes what's left, so no block is smaller than 'size'
+            return i1 + size > p.end ? p.end : i1;
+        }
+
+        /// Runs blocks, starting with part 'home', until none are left. Returns the exception a block threw, which
+        /// skips the remaining blocks
+        std::exception_ptr run( uint32_t home ) {
             struct Inside {
                 Inside() { inside_block++; }
                 ~Inside() { inside_block--; }
             } inside;
-            uint64_t i0 = next.load();
-            while (i0 < end) {
-                const uint64_t i1 = std::min(end, i0 + size_at(i0));
-                if (!next.compare_exchange_weak(i0, i1))
-                    continue;   // another thread took it. i0 is now the next block's start
-                try {
-                    (*block)((uint32_t)i0, (uint32_t)i1);
-                } catch (...) {
-                    next = end;
-                    return std::current_exception();
+            // [pool:steal]
+            for (uint32_t k = 0; k < parts; k++) {
+                Part& p = part[(home + k)%parts];
+                uint64_t i0 = p.next.load();
+                while (i0 < p.end) {
+                    const uint64_t i1 = block_end(p, i0);
+                    if (!p.next.compare_exchange_weak(i0, i1))
+                        continue;   // another thread took it. i0 is now the next block's start
+                    // [pool:guided-size]
+                    if (multiplier != 0 && i1 == p.end)
+                        drained.fetch_add(1, std::memory_order_relaxed);
+                    try {
+                        (*block)((uint32_t)i0, (uint32_t)i1);
+                    } catch (...) {
+                        for (uint32_t j = 0; j < parts; j++)
+                            part[j].next = part[j].end;
+                        return std::current_exception();
+                    }
+                    i0 = p.next.load();
                 }
-                i0 = next.load();
             }
             return nullptr;
         }
     };
 
-    /// Worker threads and the queue of jobs they join. A thread waiting for its job works on queued jobs too, so a
-    /// job finishes even if the workers are busy, being replaced, or a block calls loop_blocks()
+    std::atomic<uint32_t>& spin_us_value() {
+        static std::atomic<uint32_t> value{50};
+        return value;
+    }
+
+    /// Tells the CPU this thread is spinning, so it gives its core to the other hardware thread and saves power
+    inline void spin_pause() {
+#if defined(__x86_64__) || defined(__i386__)
+        __builtin_ia32_pause();
+#elif defined(__aarch64__) || defined(__arm__)
+        asm volatile("yield");
+#endif
+    }
+
+    /// Waits up to spin_us() without sleeping until 'done' returns true. Returns done()
+    template<typename Done>
+    bool spin_until( Done done ) {
+        const uint32_t us = spin_us_value().load();
+        if (done() || us == 0)
+            return done();
+        const auto until = std::chrono::steady_clock::now() + std::chrono::microseconds(us);
+        while (true) {
+            for (int i = 0; i < 64; i++) {
+                if (done())
+                    return true;
+                spin_pause();
+            }
+            if (std::chrono::steady_clock::now() >= until)
+                return done();
+        }
+    }
+
+    /// A job that idle workers can join. 'state' holds the number of open seats in its low 32 bits and the number of
+    /// workers working on it in its high 32 bits, so a worker takes a seat and is counted in one step
+    struct Slot {
+        static constexpr uint64_t WORKER = 1ull << 32;
+        static constexpr uint64_t SEATS = WORKER - 1;
+
+        alignas(64) std::atomic<bool> owned{false};   // a caller is using it
+        std::atomic<uint64_t> state{0};
+        std::atomic<bool> caller_sleeps{false};
+        Job job;
+    };
+
+    /// Where a worker sleeps. Each worker has its own, so waking workers never wait for each other
+    struct Parking {
+        std::atomic<bool> asleep{false};   // the worker sleeps and no one has woken it yet
+        std::mutex mutex;
+        std::condition_variable wake;
+        bool woken = false;   // Guarded by mutex
+    };
+
+    /// Worker threads and the jobs they join. How it keeps calls fast and their data in cache. Search for a label to
+    /// find where the code does it:
+    /// - [pool:take-seat] Joining a call costs one compare-and-swap and no lock: Slot::state holds the open seats and
+    ///   the workers on the job in one atomic
+    /// - [pool:close-seats] A call doesn't wait for workers that never joined: the caller works on its job too, then
+    ///   closes the seats and waits only for workers that took one
+    /// - [pool:caller-wait], [pool:worker-spin] Calls that follow each other closely don't wait for threads to wake up:
+    ///   idle workers, and a caller waiting for its workers, spin spin_us() before they sleep, see spin_until()
+    /// - [pool:wake-first], [pool:wake-rest] Waking workers doesn't delay the caller: waking one took 20-30 us in a
+    ///   12-thread VM, so the caller wakes one and that one wakes the others the job wants
+    /// - [pool:missed-wake] A worker can't sleep through a call that started while it was going to sleep: it checks for
+    ///   seats after marking itself asleep
+    /// - [pool:home-part] Repeated calls over the same data find it in cache: Guided splits the range into a contiguous
+    ///   part per thread, and a thread gets the same part every call (the caller part 0, worker i part
+    ///   1 + i % (parts - 1)). Without parts, a 24 MB threshold at 16-32 threads was 2-8x slower on a Ryzen 5950X,
+    ///   whose two L3 caches each hold one half of the cores
+    /// - [pool:steal] Work still balances when threads join late or parts cost more: a thread that finishes its part
+    ///   takes blocks from the others, starting with the next part
+    /// - [pool:guided-size] Uneven work doesn't leave threads waiting on one large block: a Guided block shrinks with
+    ///   what's left of its part and how many parts have blocks left, tracked by a counter written once per part. A
+    ///   part's last block takes what's left, so none is smaller than the minimum. Counting the elements taken on every
+    ///   block did the same, but made skewed work at 32 threads up to 1.7x slower on a 5950X
+    /// - Calls from many threads at once don't block: a call offers its job in one of SLOTS Slots, and one that finds
+    ///   none free runs single threaded, see LoopBlocks::run()
+    /// - Waking workers at once doesn't queue them on one mutex: each sleeps on its own Parking, see wake()
+    /// - Waking stays safe while resize() replaces the workers: Parking is allocated once for 'capacity' workers
     class Pool {
     public:
-        std::mutex mutex;
-        std::condition_variable changed;   // a job was queued or finished, or the workers must stop
-        std::deque<Job*> tasks;            // each entry asks one more thread to work on a job
+        static constexpr int SLOTS = 8;
 
-        explicit Pool( uint32_t workers ) { resize(workers); }
+        explicit Pool( uint32_t workers )
+                : capacity(std::max<uint32_t>(64, 2*BoofConcurrency::hardware_threads())),
+                  parking(new Parking[capacity]) {
+            for (Slot& slot : slots)
+                slot.job.part.reset(new Job::Part[capacity + 1]);
+            resize(workers);
+        }
 
         ~Pool() { resize(0); }
 
-        /// Replaces the workers with 'count' new ones. Workers finish the block they're running first
+        /// Replaces the workers with 'count' new ones, at most 'capacity'. Workers finish the job they're on first
         void resize( uint32_t count ) {
+            count = std::min(count, capacity);
             std::lock_guard<std::mutex> resize_lock(resize_mutex);
-            {
-                std::lock_guard<std::mutex> lock(mutex);
-                stop = true;
-            }
-            changed.notify_all();
+            stop = true;
+            for (uint32_t i = 0; i < (uint32_t)workers.size(); i++)
+                signal(i);
             for (std::thread& worker : workers)
                 worker.join();
             workers.clear();
-            {
-                std::lock_guard<std::mutex> lock(mutex);
-                stop = false;
-            }
+            stop = false;
             for (uint32_t i = 0; i < count; i++)
-                workers.emplace_back([this] { work(); });
+                workers.emplace_back([this, i] { work(i); });
         }
 
-        /// Works on the first queued job. 'lock' holds 'mutex' and is released while it works
-        void run_front( std::unique_lock<std::mutex>& lock ) {
-            Job* job = tasks.front();
-            tasks.pop_front();
-            lock.unlock();
-            std::exception_ptr error = job->run();
-            lock.lock();
-            finished(*job, error);
+        /// A free slot, owned by the caller until release(), or nullptr if every slot is in use
+        Slot* acquire() {
+            for (Slot& slot : slots) {
+                bool expected = false;
+                if (!slot.owned.load(std::memory_order_relaxed) && slot.owned.compare_exchange_strong(expected, true))
+                    return &slot;
+            }
+            return nullptr;
         }
 
-        /// Records that a thread finished working on 'job'. 'mutex' must be held
-        void finished( Job& job, const std::exception_ptr& error ) {
-            if (error && !job.error)
-                job.error = error;
-            if (--job.remaining == 0)
-                changed.notify_all();
+        /// Opens 'seats' seats on the slot's job, which must be set up, and runs it with the workers that join
+        std::exception_ptr run( Slot& slot, uint32_t seats ) {
+            slot.job.error = nullptr;
+            slot.state = seats;
+            // [pool:wake-first]
+            wake(1);
+            // [pool:home-part]
+            std::exception_ptr error = slot.job.run(0);
+            // [pool:close-seats] No blocks are left, so close the seats and wait for the workers that took one
+            uint64_t s = slot.state.load();
+            while (!slot.state.compare_exchange_weak(s, s & ~Slot::SEATS)) {}
+            auto workers_done = [&] { return slot.state.load() == 0; };
+            // [pool:caller-wait]
+            if (!spin_until(workers_done)) {
+                std::unique_lock<std::mutex> lock(mutex);
+                slot.caller_sleeps = true;
+                done.wait(lock, workers_done);
+                slot.caller_sleeps = false;
+            }
+            std::lock_guard<std::mutex> lock(mutex);
+            return error ? error : slot.job.error;
         }
+
+        void release( Slot& slot ) { slot.owned.store(false, std::memory_order_release); }
+
+        /// Most parts a job can be split into: one for each worker and the caller
+        uint32_t max_parts() const { return capacity + 1; }
 
     private:
-        std::mutex resize_mutex;   // one resize at a time
+        std::mutex resize_mutex;            // one resize at a time
+        std::mutex mutex;                   // for a sleeping caller and job errors
+        std::condition_variable done;       // a sleeping caller waits here for its workers
+        std::atomic<bool> stop{false};
+        std::atomic<uint32_t> sleepers{0};   // workers marked asleep
+        // Allocated once, so calls that wake workers can read it while resize() replaces the workers
+        const uint32_t capacity;             // most workers
+        std::unique_ptr<Parking[]> parking;
         std::vector<std::thread> workers;
-        bool stop = false;          // Guarded by mutex
+        Slot slots[SLOTS];
 
-        void work() {
-            std::unique_lock<std::mutex> lock(mutex);
-            while (true) {
-                changed.wait(lock, [this] { return stop || !tasks.empty(); });
-                if (stop)
-                    return;
-                run_front(lock);
+        bool open_seats() const {
+            for (const Slot& slot : slots)
+                if ((slot.state.load() & Slot::SEATS) != 0)
+                    return true;
+            return false;
+        }
+
+        /// Wakes worker 'i'
+        void signal( uint32_t i ) {
+            Parking& p = parking[i];
+            {
+                std::lock_guard<std::mutex> lock(p.mutex);
+                p.woken = true;
+            }
+            p.wake.notify_one();
+        }
+
+        /// Wakes up to 'count' sleeping workers
+        void wake( uint32_t count ) {
+            for (uint32_t i = 0; i < capacity && count > 0 && sleepers.load() > 0; i++) {
+                if (parking[i].asleep.load() && parking[i].asleep.exchange(false)) {
+                    sleepers--;
+                    signal(i);
+                    count--;
+                }
+            }
+        }
+
+        /// Takes an open seat for worker 'i' and works on its job until no blocks are left. Returns false if no seat
+        /// was open
+        bool join( uint32_t i ) {
+            for (Slot& slot : slots) {
+                uint64_t s = slot.state.load();
+                while ((s & Slot::SEATS) != 0) {
+                    // [pool:take-seat]
+                    if (!slot.state.compare_exchange_weak(s, s - 1 + Slot::WORKER))
+                        continue;
+                    // [pool:wake-rest]
+                    wake((uint32_t)(s & Slot::SEATS) - 1);
+                    // [pool:home-part]
+                    const uint32_t parts = slot.job.parts;
+                    std::exception_ptr error = slot.job.run(parts > 1 ? 1 + i%(parts - 1) : 0);
+                    if (error) {
+                        std::lock_guard<std::mutex> lock(mutex);
+                        if (!slot.job.error)
+                            slot.job.error = error;
+                    }
+                    if (slot.state.fetch_sub(Slot::WORKER) == Slot::WORKER && slot.caller_sleeps.load()) {
+                        { std::lock_guard<std::mutex> lock(mutex); }
+                        done.notify_all();
+                    }
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        void work( uint32_t i ) {
+            Parking& p = parking[i];
+            while (!stop.load()) {
+                // [pool:worker-spin]
+                if (join(i) || spin_until([this] { return stop.load() || open_seats(); }))
+                    continue;
+                {
+                    std::lock_guard<std::mutex> lock(p.mutex);
+                    p.woken = false;
+                }
+                sleepers++;
+                p.asleep = true;
+                // [pool:missed-wake] Seats that opened before it was marked asleep may not have woken it
+                if ((stop.load() || open_seats()) && p.asleep.exchange(false)) {
+                    sleepers--;
+                    continue;
+                }
+                std::unique_lock<std::mutex> lock(p.mutex);
+                p.wake.wait(lock, [&] { return p.woken; });
+                // resize() wakes every worker without unmarking it
+                if (p.asleep.exchange(false))
+                    sleepers--;
             }
         }
     };
@@ -188,6 +398,14 @@ void BoofConcurrency::set_cost_model( const CostModel& model ) {
     v.operations_per_us = model.operations_per_us;
     v.block_min_us = model.block_min_us;
     v.schedule_operations = model.schedule_operations;
+}
+
+uint32_t BoofConcurrency::spin_us() {
+    return spin_us_value().load();
+}
+
+void BoofConcurrency::set_spin_us( uint32_t us ) {
+    spin_us_value() = us;
 }
 
 uint32_t BoofConcurrency::hardware_threads() {
@@ -328,7 +546,9 @@ void BoofConcurrency::LoopBlocks::run( const std::function<void(uint32_t, uint32
         testing_loops_run++;
     const uint64_t size = plan.size;
     const uint32_t threads = plan.threads;
-    if (threads == 1) {
+    // A call that finds every slot in use, e.g. with many calling threads, runs single threaded
+    Slot* slot = threads > 1 ? pool().acquire() : nullptr;
+    if (!slot) {
         if (single_) {
             single_();
         } else if (plan.guided) {
@@ -352,35 +572,16 @@ void BoofConcurrency::LoopBlocks::run( const std::function<void(uint32_t, uint32
         };
     }
 
-    Pool& p = pool();
-    Job job;
+    Job& job = slot->job;
     job.block = plan.testing ? &recorded : &block;
-    job.end = end_;
     job.size = size;
-    job.guided_divisor = plan.guided ? (uint64_t)threads*multiplier_ : 0;
-    job.next = begin_;
-    job.remaining = threads;
-    {
-        std::lock_guard<std::mutex> lock(p.mutex);
-        for (uint32_t i = 1; i < threads; i++)
-            p.tasks.push_back(&job);
-    }
-    p.changed.notify_all();
-
-    std::exception_ptr error = job.run();
-
-    // Help with queued jobs, so this one finishes even if every worker is busy
-    std::unique_lock<std::mutex> lock(p.mutex);
-    p.finished(job, error);
-    while (job.remaining > 0) {
-        if (!p.tasks.empty())
-            p.run_front(lock);
-        else
-            p.changed.wait(lock);
-    }
+    job.multiplier = plan.guided ? multiplier_ : 0;
+    job.split(begin_, end_, plan.guided ? std::min(threads, pool().max_parts()) : 1);
+    std::exception_ptr error = pool().run(*slot, threads - 1);
+    pool().release(*slot);
     if (out_of_order)
         out_of_order_loops++;
-    if (job.error)
-        std::rethrow_exception(job.error);
+    if (error)
+        std::rethrow_exception(error);
 }
 }

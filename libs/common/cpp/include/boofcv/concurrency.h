@@ -16,8 +16,9 @@ namespace boofcv {
     /// Process-wide thread pool. A call uses at most max_threads() threads, including the calling thread. Whenever a
     /// call would use only one thread, it calls the single() function instead, if one was given.
     ///
-    /// Several threads can call it at once, e.g. two Java threads each running a native op. They share the workers,
-    /// and can slow each other down. A call returns as soon as its own blocks are done.
+    /// Several threads can call it at once, e.g. two Java threads each running a native op. Up to 8 calls share the
+    /// workers at once and can slow each other down; further calls run single threaded until one finishes. A call
+    /// returns as soon as its own blocks are done.
     ///
     /// `loop_blocks(begin, end)` splits a range into blocks, which threads consume until none are left, see Schedule.
     /// Nested calls (calls to `loop_blocks()` from inside a block) run single threaded on the calling thread.
@@ -33,7 +34,8 @@ namespace boofcv {
     ///     BoofConcurrency::ThreadLimit limit(2);
     ///
     /// Every variant (strict, fast) shares this pool, since it's in the common library they all link. In Java,
-    /// NativeConcurrency.setMaxThreads() sets it. testing_blocks() is for tests only.
+    /// NativeConcurrency.setMaxThreads() sets it. testing_blocks() is for tests only. How the pool keeps short calls
+    /// fast is described at Pool in concurrency.cpp.
     class BoofConcurrency {
     public:
         /// Settings of a loop_blocks() call. run() runs it
@@ -94,7 +96,8 @@ namespace boofcv {
         struct CostModel {
             /// Operations per microsecond of one thread. Measured 3k-25k for BoofCPP's mean and convolution
             uint64_t operations_per_us = 10000;
-            /// Fewest microseconds of work in a block. Waking 3 threads takes about 6 us
+            /// Fewest microseconds of work in a block. In a 12-thread VM a spinning worker joined a call within 1 us,
+            /// a sleeping one in 20-30 us
             uint64_t block_min_us = 20;
             /// Operations it costs to schedule a block, about 0.5 us
             uint64_t schedule_operations = 5000;
@@ -129,6 +132,18 @@ namespace boofcv {
 
         /// Changes max_threads(). Throws std::invalid_argument if 'threads' is 0
         static void set_max_threads( uint32_t threads );
+
+        /// Microseconds an idle worker, or a caller waiting for its workers, checks for work before it sleeps, so calls
+        /// that follow each other closely don't wait for threads to wake up. Spinning uses a core while it lasts. 0
+        /// sleeps right away. Defaults to 50.
+        ///
+        /// In a 12-thread VM waking a sleeping worker took 20-30 us, and 150 us made calls of 100-300 us of work that
+        /// come 200 us apart 1.3-1.4x faster at 8-12 threads, as fast as oneTBB, for 2-2.5x the CPU spent waiting.
+        /// Calls that follow each other within 50 us gain nothing. 5000 matches OpenMP's default: workers rarely sleep
+        static uint32_t spin_us();
+
+        /// Changes spin_us()
+        static void set_spin_us( uint32_t us );
 
         /// Threads the calling thread's calls can use: max_threads(), at most its ThreadLimit, and 1 inside a block
         static uint32_t available_threads();
@@ -178,10 +193,14 @@ namespace boofcv {
         bool sized_from_range_ = false;   // block_min() or multiplier() was set
     };
 
-    /// Threads take blocks in sequential order, each sized from the remaining range:
-    /// size = remaining/(multiplier*num_threads). Larger blocks first reduce the scheduling overhead and improve
-    /// memory locality, and the smaller ones at the end let faster cores process more. The size shrinks until it hits
-    /// block_min() or the cost model's minimum, whichever is larger.
+    /// The range is split into a part per thread. Each thread takes blocks from its own part, then from the others
+    /// once its own is done, and keeps its part from call to call, so data it touched in the previous call over the
+    /// same range is likely still in its core's cache. A block's size is
+    /// part_remaining*parts_with_blocks_left/(multiplier*num_threads). With even work every part has blocks left
+    /// until near the end, and with uneven work the blocks of the parts that are left shrink. Larger blocks first
+    /// reduce the scheduling overhead, and the smaller ones at the end let faster cores process more. The size
+    /// shrinks until it hits block_min() or the cost model's minimum, whichever is larger, and a part's last block
+    /// takes what's left, so no block is smaller. Which elements share a block depends on the threads' timing.
     class Schedule::Guided {
     public:
         /// Smallest block. Default 1. Throws std::invalid_argument if 0
