@@ -1,5 +1,9 @@
 package org.boofcpp.benchmark;
 
+import boofcv.BoofVersion;
+import org.boofcpp.BoofCPPStrict;
+import org.boofcpp.BoofCPPVersion;
+import org.boofcpp.fast.BoofCPPFast;
 import org.openjdk.jmh.results.RunResult;
 import org.openjdk.jmh.results.format.ResultFormatFactory;
 import org.openjdk.jmh.results.format.ResultFormatType;
@@ -20,6 +24,8 @@ import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -53,16 +59,47 @@ public class BenchmarkRunner {
         String[] threads = threads(options.get("threads"));
 
         OutputFormat format = OutputFormatFactory.createFormatInstance(System.out, VerboseMode.NORMAL);
-        List<RunResult> results = new ArrayList<>();
-        for (BenchmarkListEntry entry : BenchmarkList.defaultList()
-                .find(format, List.of(include == null ? ".*" : include), List.of())) {
-            String name = entry.getUsername();
+        List<BenchmarkListEntry> entries = new ArrayList<>(BenchmarkList.defaultList()
+                .find(format, List.of(include == null ? ".*" : include), List.of()));
+        // Which implementations run each op, and how many runs that is
+        List<List<String>> implementationsOf = new ArrayList<>();
+        int runs = 0;
+        for (BenchmarkListEntry entry : entries) {
             List<String> implementations = new ArrayList<>();
-            for (Implementation i : implementationsOf(name)) {
+            for (Implementation i : implementationsOf(entry.getUsername())) {
                 if (requested.contains(i))
                     implementations.add(i.name());
             }
-            System.out.println("# " + name + ": " + implementations);
+            implementationsOf.add(implementations);
+            runs += implementations.size()*threads.length*otherParamCombinations(entry);
+        }
+        long start = System.currentTimeMillis();
+        System.out.println("# Started " +
+                ZonedDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss z")));
+        System.out.println("# BoofCPP " + BoofCPPVersion.VERSION + " " + BoofCPPVersion.GIT_SHA +
+                (BoofCPPVersion.DIRTY != 0 ? " (dirty: built with uncommitted changes)" : "") +
+                ", branch " + BoofCPPVersion.GIT_BRANCH);
+        for (Implementation implementation : requested) {
+            if (implementation == Implementation.java)
+                continue;
+            String build = implementation == Implementation.strict ? BoofCPPStrict.nativeBuildInfo() :
+                    BoofCPPFast.nativeBuildInfo();
+            System.out.println("# " + implementation + " native: " + build);
+            if (!build.contains("git " + BoofCPPVersion.GIT_SHA))
+                System.out.println("# WARNING: " + implementation + "'s native library was built from another commit " +
+                        "than the Java code. Rebuild it with CMake");
+        }
+        System.out.println("# BoofCV " + BoofVersion.VERSION + " " + BoofVersion.GIT_SHA +
+                (BoofVersion.DIRTY != 0 ? " (dirty)" : ""));
+        System.out.println("# " + entries.size() + " ops, " + runs + " runs, threads " + String.join(",", threads));
+
+        List<RunResult> results = new ArrayList<>();
+        for (int index = 0; index < entries.size(); index++) {
+            String name = entries.get(index).getUsername();
+            List<String> implementations = implementationsOf.get(index);
+            long seconds = (System.currentTimeMillis() - start)/1000;
+            System.out.printf("# Op %d of %d, %d:%02d elapsed: %s %s%n", index + 1, entries.size(), seconds/60,
+                    seconds%60, name, implementations);
             if (implementations.isEmpty())
                 continue;
             var jmh = new OptionsBuilder()
@@ -102,6 +139,17 @@ public class BenchmarkRunner {
 
     private static void copy( File file, File directory ) throws IOException {
         Files.copy(file.toPath(), new File(directory, file.getName()).toPath(), StandardCopyOption.REPLACE_EXISTING);
+    }
+
+    /// Number of combinations of the op's parameters other than impl and threads
+    static int otherParamCombinations( BenchmarkListEntry entry ) {
+        int combinations = 1;
+        Map<String, String[]> params = entry.getParams().orElse(Map.of());
+        for (Map.Entry<String, String[]> e : params.entrySet()) {
+            if (!e.getKey().equals("impl") && !e.getKey().equals("threads"))
+                combinations *= e.getValue().length;
+        }
+        return combinations;
     }
 
     /// `--name value` pairs

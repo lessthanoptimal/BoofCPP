@@ -17,7 +17,7 @@ public class BoofCPPFast {
         return loaded;
     }
 
-    /// Compiler, build type and compiler flags of the native library
+    /// Compiler, build type, compiler flags and git SHA of the native library
     public static native String nativeBuildInfo();
 
     /// Registers fast's hooks with BoofCV. It only has some functions, and some image types of those, so register the

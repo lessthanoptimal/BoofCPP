@@ -18,7 +18,14 @@ target_include_directories(JNIBoofCPPCommon PUBLIC src/main/cpp ${JNI_INCLUDE_DI
 target_link_libraries(JNIBoofCPPCommon PUBLIC BoofCPPCommon)
 set_target_properties(JNIBoofCPPCommon PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
-# Reported by native_build_info()
+# Reported by native_build_info(). The git SHA is checked at every build, not only when CMake configures
+set(BOOFCPP_GIT_HEADER ${CMAKE_CURRENT_BINARY_DIR}/generated/boofcpp_git.h)
+add_custom_target(BoofCPPGitVersion
+        COMMAND ${CMAKE_COMMAND} -DSOURCE_DIR=${CMAKE_SOURCE_DIR} -DOUTPUT=${BOOFCPP_GIT_HEADER}
+                -P ${CMAKE_CURRENT_SOURCE_DIR}/git_version.cmake
+        BYPRODUCTS ${BOOFCPP_GIT_HEADER})
+add_dependencies(JNIBoofCPPCommon BoofCPPGitVersion)
+target_include_directories(JNIBoofCPPCommon PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/generated)
 string(TOUPPER "${CMAKE_BUILD_TYPE}" BOOFCPP_BUILD_TYPE_UPPER)
 string(STRIP "${CMAKE_CXX_FLAGS} ${CMAKE_CXX_FLAGS_${BOOFCPP_BUILD_TYPE_UPPER}}" BOOFCPP_CXX_FLAGS)
 target_compile_definitions(JNIBoofCPPCommon PRIVATE BOOFCPP_BUILD_TYPE="${CMAKE_BUILD_TYPE}"
