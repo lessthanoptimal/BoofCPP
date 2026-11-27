@@ -31,7 +31,7 @@ public class BoofCPPStrict {
         // intentionally empty
     }
 
-    /// Compiler, build type and compiler flags of the native library
+    /// Compiler, build type, compiler flags and git SHA of the native library
     public static native String nativeBuildInfo();
 
     /// Registers the strict hooks with BoofCV, replacing any registered for the same functions. Another variant, e.g.

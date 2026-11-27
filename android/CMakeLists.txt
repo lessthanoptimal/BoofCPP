@@ -17,6 +17,14 @@ file(GLOB JNI_HDRS ${path_to_common_jni}/*.h ${path_to_jni}/*.h)
 
 include_directories( ${path_to_libs}/common/cpp/include ${path_to_libs}/strict/cpp/include ${path_to_common_jni} ${path_to_jni} )
 
+# Reported by native_build_info(). The git SHA is checked at every build, not only when CMake configures
+set(BOOFCPP_GIT_HEADER ${CMAKE_CURRENT_BINARY_DIR}/generated/boofcpp_git.h)
+add_custom_target(BoofCPPGitVersion
+        COMMAND ${CMAKE_COMMAND} -DSOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}/.. -DOUTPUT=${BOOFCPP_GIT_HEADER}
+                -P ${path_to_libs}/common/jni/git_version.cmake
+        BYPRODUCTS ${BOOFCPP_GIT_HEADER})
+include_directories(${CMAKE_CURRENT_BINARY_DIR}/generated)
+
 #MESSAGE( STATUS "path_to_quirc_detector:         " ${path_to_quirc_detector} )
 
 
@@ -44,6 +52,7 @@ target_link_libraries( # Specifies the target library.
                        # Links the target library to the log library
                        # included in the NDK.
                        ${log-lib} )
+add_dependencies(JNIBoofCPP BoofCPPGitVersion)
 # Fast: results within floating point tolerance of BoofCV
 set(path_to_fast_jni ${path_to_libs}/fast/jni/src/main/cpp)
 # Fast uses strict's code for what it doesn't speed up
@@ -53,3 +62,4 @@ file(GLOB FAST_JNI_SRCS ${path_to_common_jni}/*.cpp ${path_to_fast_jni}/*.cpp)
 add_library(JNIBoofCPPFast SHARED ${FAST_SRCS} ${FAST_JNI_SRCS})
 target_include_directories(JNIBoofCPPFast PRIVATE ${path_to_libs}/fast/cpp/include)
 target_link_libraries(JNIBoofCPPFast BoofCPPCommon ${log-lib})
+add_dependencies(JNIBoofCPPFast BoofCPPGitVersion)

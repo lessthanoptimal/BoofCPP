@@ -4,6 +4,7 @@
 #include <string>
 #include "boofcv/concurrency.h"
 #include "boofcv/packed_sets.h"
+#include "boofcpp_git.h"
 
 using namespace boofcv;
 
@@ -528,7 +529,8 @@ jstring native_build_info( JNIEnv* env ) {
 #else
     const char* compiler = "unknown";
 #endif
-    std::string info = std::string(compiler) + ", " + BOOFCPP_BUILD_TYPE + ", " + BOOFCPP_CXX_FLAGS;
+    std::string info = std::string(compiler) + ", " + BOOFCPP_BUILD_TYPE + ", " + BOOFCPP_CXX_FLAGS + ", git " +
+                       BOOFCPP_GIT_SHA + (BOOFCPP_GIT_DIRTY ? " (dirty)" : "");
     return env->NewStringUTF(info.c_str());
 }
 

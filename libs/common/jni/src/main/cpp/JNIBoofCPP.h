@@ -125,7 +125,7 @@ auto jni_call( JNIEnv* env, Func func ) -> decltype(func()) {
     }
 }
 
-/// Compiler, build type and compiler flags of the native library, e.g. for the accuracy records
+/// Compiler, build type, compiler flags and git SHA of the native library, e.g. for the accuracy records
 jstring native_build_info( JNIEnv* env );
 
 /// Index of the Java enum's name() in 'names'. Throws if it isn't there
