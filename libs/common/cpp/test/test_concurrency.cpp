@@ -23,6 +23,7 @@ protected:
         BoofConcurrency::set_max_threads(original);
         BoofConcurrency::set_cost_model({});
         BoofConcurrency::set_testing_blocks(0);
+        BoofConcurrency::set_spin_us(50);
     }
 
     /// Blocks that 'loop' passed, in increasing order
@@ -110,21 +111,22 @@ TEST_F(BoofConcurrencyTest, default_block_size_fixed) {
     EXPECT_EQ(1u, size_of(10, Schedule::Fixed()));
 }
 
-/// Guided's smallest block is block_min
+/// Guided's smallest block is block_min, and a part's last block, which takes what's left, is less than twice that
 TEST_F(BoofConcurrencyTest, guided_block_min) {
     BoofConcurrency::set_max_threads(4);
     for (uint32_t block_min : {1u, 3u, 20u}) {
         auto blocks = blocks_of(BoofConcurrency::loop_blocks(0, 1000).schedule(Schedule::Guided().block_min(block_min)));
         check_cover(blocks, 0, 1000);
-        EXPECT_EQ(make_pair(0u, 62u), blocks.at(0));
-        // Before the last block, which can be smaller, is one of exactly block_min
-        const auto& block = blocks.at(blocks.size() - 2);
-        EXPECT_EQ(block_min, block.second - block.first);
+        uint32_t smallest = 1000;
+        for (const auto& block : blocks)
+            smallest = min(smallest, block.second - block.first);
+        EXPECT_LE(block_min, smallest);
+        EXPECT_GT(2*block_min, smallest);
     }
 }
 
-/// Guided blocks cover the range once and get smaller towards the end, but only the last one is smaller than
-/// block_min
+/// Guided splits the range into a part per thread. A block starts at each part's start, and a part's blocks get
+/// smaller towards its end, none smaller than block_min. The last one takes what's left
 TEST_F(BoofConcurrencyTest, guided_split) {
     for (uint32_t threads : {1u, 3u, 9u}) {
         BoofConcurrency::set_max_threads(threads);
@@ -133,28 +135,96 @@ TEST_F(BoofConcurrencyTest, guided_split) {
                 auto blocks = blocks_of(BoofConcurrency::loop_blocks(range.first, range.second)
                         .schedule(Schedule::Guided().block_min(block_min)));
                 check_cover(blocks, range.first, range.second);
-                for (size_t i = 0; i + 1 < blocks.size(); i++) {
-                    const uint32_t size = blocks[i].second - blocks[i].first;
-                    EXPECT_GE(size, block_min);
-                    if (i + 2 < blocks.size())
-                        EXPECT_GE(size, blocks[i + 1].second - blocks[i + 1].first);
-                }
-                if (threads == 1)
+                // A thread for each full block
+                const uint32_t length = range.second - range.first;
+                const uint32_t parts = max(1u, min(threads, length/block_min));
+                if (parts == 1) {
                     EXPECT_EQ(1u, blocks.size());
+                    continue;
+                }
+                size_t b = 0;
+                for (uint32_t k = 0; k < parts; k++) {
+                    const uint32_t part_end = range.first + (uint32_t)((uint64_t)length*(k + 1)/parts);
+                    ASSERT_EQ(range.first + (uint64_t)length*k/parts, blocks.at(b).first);
+                    vector<uint32_t> sizes;
+                    for (; b < blocks.size() && blocks[b].second <= part_end; b++)
+                        sizes.push_back(blocks[b].second - blocks[b].first);
+                    ASSERT_EQ(part_end, blocks.at(b - 1).second);
+                    for (size_t i = 0; i < sizes.size(); i++) {
+                        EXPECT_GE(sizes[i], block_min);
+                        if (i + 2 < sizes.size())
+                            EXPECT_GE(sizes[i], sizes[i + 1]);
+                    }
+                    EXPECT_LT(sizes.back(), 2*block_min);
+                }
             }
         }
     }
 }
 
-/// A Guided block is the remaining range divided by the number of threads times multiplier()
+/// A Guided block is at most what's left of its part divided by multiplier(), and at least that divided by the
+/// number of parts too, since at least its own part has blocks left
 TEST_F(BoofConcurrencyTest, guided_sizes) {
     BoofConcurrency::set_max_threads(4);
-    auto blocks = blocks_of(BoofConcurrency::loop_blocks(0, 1000).schedule(Schedule::Guided()));
-    EXPECT_EQ(make_pair(0u, 62u), blocks.at(0));      // 1000/16
-    EXPECT_EQ(make_pair(62u, 120u), blocks.at(1));    // 62 + 938/16
-    blocks = blocks_of(BoofConcurrency::loop_blocks(0, 1000).schedule(Schedule::Guided().multiplier(2)));
-    EXPECT_EQ(make_pair(0u, 125u), blocks.at(0));     // 1000/8
-    EXPECT_EQ(make_pair(125u, 234u), blocks.at(1));   // 125 + 875/8
+    for (uint32_t multiplier : {1u, 2u, 4u}) {
+        auto blocks = blocks_of(BoofConcurrency::loop_blocks(0, 1000).schedule(Schedule::Guided()
+                .multiplier(multiplier)));
+        check_cover(blocks, 0, 1000);
+        for (size_t i = 0; i < blocks.size(); i++) {
+            const uint32_t part_end = 250*(blocks[i].first/250 + 1);
+            if (blocks[i].second == part_end)
+                continue;   // the last block of a part takes what's left
+            const uint32_t left = part_end - blocks[i].first, size = blocks[i].second - blocks[i].first;
+            EXPECT_GE(max(1u, left/multiplier), size);
+            EXPECT_LE(max(1u, left/(multiplier*4)), size);
+        }
+    }
+}
+
+/// When the parts' work is uneven, the blocks of a part that's left shrink once the other parts have no blocks
+/// left, so a thread doesn't take a large share of it while the others wait
+TEST_F(BoofConcurrencyTest, guided_uneven) {
+    BoofConcurrency::set_max_threads(4);
+    // Only the last part's elements take time, and its blocks wait until the other parts are done. So a thread's
+    // later blocks from it are taken when it's the only part with blocks left, and they're at most 1/16 of what's
+    // left of it. A thread's first block from it may be taken earlier, so it isn't checked
+    mutex m;
+    atomic<uint32_t> light{0};
+    vector<pair<uint32_t, uint32_t>> later;
+    vector<thread::id> seen;
+    BoofConcurrency::loop_blocks(0, 1000).schedule(Schedule::Guided()).run([&]( uint32_t i0, uint32_t i1 ) {
+        if (i1 <= 750) {
+            light += i1 - i0;
+            return;
+        }
+        while (light.load() < 750)
+            this_thread::sleep_for(chrono::microseconds(10));
+        this_thread::sleep_for(chrono::microseconds(5*(i1 - i0)));
+        lock_guard<mutex> lock(m);
+        if (find(seen.begin(), seen.end(), this_thread::get_id()) == seen.end())
+            seen.push_back(this_thread::get_id());
+        else if (i1 != 1000)   // the last block takes what's left
+            later.emplace_back(i0, i1);
+    });
+    ASSERT_FALSE(later.empty());
+    for (auto& b : later)
+        EXPECT_GE((1000 - b.first)/16 + 1, b.second - b.first);
+}
+
+/// The caller takes Guided blocks from the first part, so on repeated calls it processes the same elements
+TEST_F(BoofConcurrencyTest, guided_caller_part) {
+    BoofConcurrency::set_max_threads(4);
+    const auto caller = this_thread::get_id();
+    for (int trial = 0; trial < 10; trial++) {
+        atomic<bool> by_caller{false};
+        // Blocks take long enough that a worker can't finish its own part and take the caller's first block
+        BoofConcurrency::loop_blocks(0, 1000).schedule(Schedule::Guided()).run([&]( uint32_t i0, uint32_t ) {
+            if (i0 == 0)
+                by_caller = this_thread::get_id() == caller;
+            this_thread::sleep_for(chrono::microseconds(100));
+        });
+        EXPECT_TRUE(by_caller);
+    }
 }
 
 /// With element_cost(), a block is at least block_min_us of work and its overhead at most a tenth of it
@@ -168,21 +238,25 @@ TEST_F(BoofConcurrencyTest, element_cost) {
             size = min(size, blocks[i].second - blocks[i].first);
         return size;
     };
+    // A part's last block takes what's left, so the smallest can be up to twice the minimum
     auto blocks = blocks_of(BoofConcurrency::loop_blocks(0, 10000).element_cost(1000));
     check_cover(blocks, 0, 10000);
-    EXPECT_EQ(min_time, smallest(blocks));
+    EXPECT_LE(min_time, smallest(blocks));
+    EXPECT_GT(2*min_time, smallest(blocks));
 
     // block_cost() makes the blocks larger, so the overhead is at most a tenth
     const uint32_t min_overhead = (uint32_t)(10*(200000 + model.schedule_operations)/1000);
     ASSERT_GT(min_overhead, min_time);
     blocks = blocks_of(BoofConcurrency::loop_blocks(0, 10000).element_cost(1000).block_cost(200000));
     check_cover(blocks, 0, 10000);
-    EXPECT_EQ(min_overhead, smallest(blocks));
+    EXPECT_LE(min_overhead, smallest(blocks));
+    EXPECT_GT(2*min_overhead, smallest(blocks));
 
     // A larger block_min is kept
     blocks = blocks_of(BoofConcurrency::loop_blocks(0, 10000).schedule(Schedule::Guided().block_min(min_time + 5))
             .element_cost(1000));
-    EXPECT_EQ(min_time + 5, smallest(blocks));
+    EXPECT_LE(min_time + 5, smallest(blocks));
+    EXPECT_GT(2*(min_time + 5), smallest(blocks));
 
     // Fixed::block_size() overrides it
     EXPECT_EQ(make_pair(0u, 3u), blocks_of(BoofConcurrency::loop_blocks(0, 10000)
@@ -226,6 +300,18 @@ TEST_F(BoofConcurrencyTest, set_cost_model) {
     auto blocks = blocks_of(BoofConcurrency::loop_blocks(0, 100).schedule(Schedule::Fixed()).element_cost(7));
     EXPECT_EQ(make_pair(0u, 30u), blocks.at(0));
     BoofConcurrency::set_cost_model(defaults);
+}
+
+/// Every block runs once whether idle workers spin or sleep right away
+TEST_F(BoofConcurrencyTest, spin_us) {
+    EXPECT_EQ(50u, BoofConcurrency::spin_us());
+    BoofConcurrency::set_max_threads(4);
+    for (uint32_t us : {0u, 50u}) {
+        BoofConcurrency::set_spin_us(us);
+        EXPECT_EQ(us, BoofConcurrency::spin_us());
+        for (int call = 0; call < 20; call++)
+            check_cover(fixed_blocks(0, 100, 7), 0, 100);
+    }
 }
 
 /// testing_blocks() splits loops without a Fixed::block_size() into blocks of ceil(length/blocks), whatever their costs
@@ -479,6 +565,31 @@ TEST_F(BoofConcurrencyTest, thread_limit) {
     }
     EXPECT_EQ(2u, BoofConcurrency::available_threads());
     EXPECT_THROW(BoofConcurrency::ThreadLimit(0), invalid_argument);
+}
+
+/// More calls at once than the pool has slots for: the extra calls run single threaded and every block runs once
+TEST_F(BoofConcurrencyTest, more_callers_than_slots) {
+    BoofConcurrency::set_max_threads(4);
+    atomic<bool> correct{true};
+    vector<thread> callers;
+    for (int c = 0; c < 12; c++) {
+        callers.emplace_back([&correct] {
+            for (int trial = 0; trial < 20; trial++) {
+                vector<uint8_t> visited(1000, 0);
+                BoofConcurrency::loop_blocks(0, 1000).schedule(Schedule::Fixed().block_size(100)).run(
+                        [&]( uint32_t i0, uint32_t i1 ) {
+                            for (uint32_t i = i0; i < i1; i++)
+                                visited[i]++;
+                            this_thread::sleep_for(chrono::microseconds(20));
+                        });
+                if (count(visited.begin(), visited.end(), 1) != 1000)
+                    correct = false;
+            }
+        });
+    }
+    for (thread& caller : callers)
+        caller.join();
+    EXPECT_TRUE(correct.load());
 }
 
 /// Several threads call it at once, while the number of threads changes
