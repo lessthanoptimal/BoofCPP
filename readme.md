@@ -76,11 +76,11 @@ the gtest (unit tests) source code checked out, from the root of the repository:
 ```bash
 git submodule update --init --recursive
 ```
-Next install the following libraries required for the C++ benchmarks (Ubuntu):
+Next install the following libraries required for the C++ benchmarks that load images (Ubuntu):
 ```bash
 sudo apt-get install libpng-dev libjpeg-dev
 ```
-Without them CMake skips the C++ benchmarks and builds everything else. On Windows they can be installed with
+Without them CMake skips those benchmarks and builds everything else. On Windows they can be installed with
 vcpkg (`vcpkg install libjpeg-turbo libpng`) and passing vcpkg's toolchain file to CMake.
 
 The Java library is built against the BoofCV version in `gradle/libs.versions.toml` (`boofcv`). A SNAPSHOT comes from
@@ -145,6 +145,9 @@ cd datasets
 ../build/benchmark/thresholding
 ```
 Every file in `benchmark/src` that has a `main()` is its own executable.
+
+`concurrency` measures the thread pool's overhead on short calls, next to oneTBB and OpenMP, to guide changes to
+the pool. `./build/benchmark/concurrency --help` prints its manual.
 
 The Java benchmarks use JMH (https://openjdk.java.net/projects/code-tools/jmh/) and call BoofCV's API, once with
 BoofCV's Java code and once for each library that has a native hook for the op, with 1 thread and every core.
