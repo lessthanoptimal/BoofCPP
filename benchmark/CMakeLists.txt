@@ -4,6 +4,20 @@ if(UNIX AND NOT APPLE)
     set(LINUX TRUE)
 endif()
 
+# Overhead of the thread pool on short calls. Needs no images. Compares with oneTBB and OpenMP if they're found
+add_executable(concurrency src/concurrency.cpp)
+target_link_libraries(concurrency BoofCPPCommon)
+find_package(TBB QUIET)
+if(TBB_FOUND)
+    target_link_libraries(concurrency TBB::tbb)
+    target_compile_definitions(concurrency PRIVATE BOOFCPP_HAVE_TBB)
+endif()
+find_package(OpenMP QUIET)
+if(OpenMP_CXX_FOUND)
+    target_link_libraries(concurrency OpenMP::OpenMP_CXX)
+    target_compile_definitions(concurrency PRIVATE BOOFCPP_HAVE_OPENMP)
+endif()
+
 # The benchmarks load their test images with libjpeg and libpng. Without them, everything else still builds
 FIND_PACKAGE(JPEG)
 FIND_PACKAGE(PNG)
