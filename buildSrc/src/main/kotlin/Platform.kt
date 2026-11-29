@@ -1,5 +1,5 @@
 /// Name of this platform, e.g. linux-x86_64 or macosx-arm64, BoofCV's names. It's the native jar's classifier and the
-/// directory of saved benchmarks. org.boofcpp.MachineInfo.platform() computes the same name at runtime
+/// default name of saved benchmarks, -Pprofile. org.boofcpp.MachineInfo.platform() computes the same name at runtime
 fun platformName(): String = platformName(System.getProperty("os.name"), System.getProperty("os.arch"))
 
 fun platformName( osName: String, osArch: String ): String {

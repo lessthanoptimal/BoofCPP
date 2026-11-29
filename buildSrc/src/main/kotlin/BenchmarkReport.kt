@@ -3,35 +3,73 @@ import groovy.json.JsonSlurper
 import org.gradle.api.DefaultTask
 import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.file.RegularFileProperty
+import org.gradle.api.provider.Property
 import org.gradle.api.tasks.InputDirectory
+import org.gradle.api.tasks.Internal
+import org.gradle.api.tasks.Optional
 import org.gradle.api.tasks.OutputFile
 import org.gradle.api.tasks.TaskAction
 import java.io.File
 import java.util.Locale
 import kotlin.math.abs
 
-/// Writes the markdown and HTML reports of a platform's saved benchmark results, see [BenchmarkReport]
+/// Writes the markdown and HTML reports of a profile's saved benchmark results, see [BenchmarkReport]. With 'help'
+/// it only prints [USAGE], so the files aren't needed then
 abstract class BenchmarkReportTask : DefaultTask() {
     /// Directory with each implementation's results
+    @get:Optional
     @get:InputDirectory
     abstract val results: DirectoryProperty
 
+    @get:Optional
     @get:OutputFile
     abstract val report: RegularFileProperty
 
+    @get:Optional
     @get:OutputFile
     abstract val html: RegularFileProperty
+
+    /// The times of each hook, which org.boofcpp.HookSelector decides from
+    @get:Optional
+    @get:OutputFile
+    abstract val hookTimes: RegularFileProperty
+
+    /// Prints the options instead of writing the reports
+    @get:Internal
+    abstract val help: Property<Boolean>
 
     init {
         // Always runs, so it always prints where the reports are
         outputs.upToDateWhen { false }
+        help.convention(false)
     }
 
     @TaskAction
     fun write() {
+        if (help.get()) {
+            println(USAGE)
+            return
+        }
         val dir = results.get().asFile
         written(report.get().asFile, BenchmarkReport.render(dir))
         written(html.get().asFile, BenchmarkReport.renderHtml(dir))
+        written(hookTimes.get().asFile, BenchmarkReport.renderHookTimes(dir))
+    }
+
+    companion object {
+        val USAGE = """
+            |Options of benchmarkReport, as -P<name>=<value>:
+            |  -Pprofile=<name>  Reports the results saved in results/benchmark/<name>. Default the platform, e.g.
+            |                    linux-x86_64
+            |  -Presults=<dir>   Reports the results in this directory instead, e.g. a copy of another machine's. A
+            |                    relative directory is relative to the repository root
+            |  -Phelp            Prints this
+            |Writes three files next to the results directory, named after it:
+            |  <name>.md         Markdown report: a summary of Java's times and each implementation's speedup, then
+            |                    each benchmark's times with their error
+            |  <name>.html       The summary as a page, with filters, sorting, and a switch between speedups and times
+            |  <name>.hooks.csv  Time of each hook, which org.boofcpp.HookSelector reads to choose the hooks
+            """.trimMargin()
     }
 
     /// Writes 'text' to 'file' and prints where
@@ -64,11 +102,11 @@ object BenchmarkReport {
     /// The saved results of each implementation, in column order, and their metadata, null if it's missing
     private class Saved( val impls: List<String>, val metadata: Map<String, Map<String, Any?>?>,
                          val results: List<Result> ) {
-        /// True if the implementations ran on different CPUs or JDKs
+        /// True if the implementations ran on different platforms, core counts or JDKs
         val mixed: Boolean
             get() {
                 val known = metadata.values.filterNotNull()
-                return known.map { it["cpu"] }.distinct().size > 1 || known.map { it["jdk"] }.distinct().size > 1
+                return listOf("platform", "cores", "jdk").any { key -> known.map { it[key] }.distinct().size > 1 }
             }
     }
 
@@ -106,7 +144,7 @@ object BenchmarkReport {
             "warning" to saved.mixed,
             "metadata" to saved.metadata.map { (impl, m) ->
                 mapOf("impl" to impl, "date" to (m?.get("date")?.toString() ?: "metadata missing"),
-                    "build" to (m?.let { build(it) } ?: ""), "cpu" to (m?.get("cpu")?.toString() ?: ""),
+                    "build" to (m?.let { build(it) } ?: ""), "cores" to (m?.get("cores")?.toString() ?: ""),
                     "jdk" to (m?.get("jdk")?.toString() ?: ""))
             },
             "results" to saved.results.map {
@@ -122,21 +160,75 @@ object BenchmarkReport {
     }
 
     private fun build( m: Map<String, Any?> ): String =
-        listOfNotNull(version("BoofCV", m["boofcv"]), version("BoofCPP", m["boofcpp"]), m["native"]?.toString())
+        listOfNotNull(version("BoofCV", m["boofcv"]), version("BoofCPP", m["boofcpp"]), native(m["native"]))
             .joinToString(", ")
 
+    /// Build information of each native library, e.g. "strict: GCC 13.3.0, Release, -O3"
+    private fun native( value: Any? ): String? = when (value) {
+        null -> null
+        is Map<*, *> -> value.entries.joinToString("; ") { "${it.key}: ${it.value}" }
+        else -> value.toString()
+    }
+
+    /// The times of each hook in org.boofcpp.HookTimes' format: each implementation's metadata, then a line for each
+    /// result with the hook field its op uses. Implementations without metadata, and results saved without hook
+    /// fields, are left out, which comments at the top say
+    fun renderHookTimes( dir: File ): String {
+        val saved = load(dir)
+        val out = StringBuilder("# BoofCPP hook times of ${dir.name}, written by benchmarkReport. See " +
+                "org.boofcpp.HookTimes\n")
+        val hooks = HashMap<String, String>()
+        for ((impl, m) in saved.metadata) {
+            if (m == null)
+                out.append("# $impl is left out since it has no metadata file\n")
+            (m?.get("hooks") as? Map<*, *>)?.forEach { hooks[it.key.toString()] = it.value.toString() }
+        }
+        val results = saved.results.filter { saved.metadata[it.impl] != null }
+        val missing = results.count { "${it.benchmark}.${it.op}" !in hooks }
+        if (missing > 0)
+            out.append("# $missing results are left out since they were saved without hook fields. Run and save " +
+                    "the benchmarks again\n")
+        for ((impl, m) in saved.metadata) {
+            if (m == null)
+                continue
+            val values = linkedMapOf("platform" to (m["platform"] ?: dir.name), "cores" to m["cores"],
+                "date" to m["date"], "finished" to m["finished"], "elapsed" to m["elapsed"], "jdk" to m["jdk"],
+                "boofcv_sha" to (m["boofcv"] as? Map<*, *>)?.get("sha"),
+                "boofcpp_sha" to (m["boofcpp"] as? Map<*, *>)?.get("sha"))
+            (m["native"] as? Map<*, *>)?.forEach { values["native.${it.key}"] = it.value }
+            for ((key, value) in values)
+                if (value != null)
+                    out.append("library,$impl,$key,${single(value.toString())}\n")
+        }
+        for (r in results) {
+            val name = "${r.benchmark}.${r.op}"
+            val hook = hooks[name] ?: continue
+            require(r.unit == "ms/op") { "$name is in ${r.unit}, not ms/op" }
+            val params = r.params.filterKeys { it != "threads" }.toSortedMap()
+                .entries.joinToString(" ") { "${it.key}=${it.value}" }
+            val op = r.benchmark.substringAfterLast('.').removeSuffix("Benchmark") + "." + r.op
+            val fields = listOf(hook, op, params, r.params["threads"] ?: "1", r.impl)
+            require(fields.none { it.contains(',') || it.contains('\n') }) { "$name has a comma in $fields" }
+            out.append("time,${fields.joinToString(",")},${r.score}\n")
+        }
+        return out.toString()
+    }
+
+    /// 'value' on one line
+    private fun single( value: String ) = value.replace('\n', ' ').replace('\r', ' ')
+
     private fun header( out: StringBuilder, saved: Saved ) {
-        out.append("| Implementation | Date | Build | CPU | JDK |\n|---|---|---|---|---|\n")
+        out.append("| Implementation | Date | Build | Cores | JDK |\n|---|---|---|---|---|\n")
         for ((impl, m) in saved.metadata) {
             if (m == null) {
                 out.append("| $impl | metadata missing | | | |\n")
                 continue
             }
-            out.append("| $impl | ${m["date"] ?: ""} | ${build(m)} | ${m["cpu"] ?: ""} | ${m["jdk"] ?: ""} |\n")
+            out.append("| $impl | ${m["date"] ?: ""} | ${build(m)} | ${m["cores"] ?: ""} | ${m["jdk"] ?: ""} |\n")
         }
         out.append("\n")
         if (saved.mixed)
-            out.append("**Warning:** the implementations ran on different CPUs or JDKs, so their times can't be " +
+            out.append("**Warning:** the implementations ran on different machines or JDKs, so their times can't be " +
                     "compared.\n\n")
         out.append("Times are JMH averages with their 99.9% confidence error. Speedup is Java's time divided by the " +
                 "implementation's; below ${MIN_SPEEDUP}x it's in bold.\n\n")

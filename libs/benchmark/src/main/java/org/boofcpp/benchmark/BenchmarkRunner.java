@@ -28,6 +28,7 @@ import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
@@ -36,17 +37,31 @@ import java.util.regex.Pattern;
 /// if registering it changes the op's [Hook] field from that of its base implementation. Each implementation's results
 /// are written to `<impl>.json` in JMH's format, with `<impl>.metadata.json`, see [RunMetadata].
 ///
-/// Options:
-/// - `--out <dir>` Where the results are written
-/// - `--include <regex>` Only the benchmarks that match. Without it, every op runs
-/// - `--impl <names>` Only these implementations, separated by commas. Without it, every supported one runs
-/// - `--threads <counts>` Thread counts, separated by commas. Without it, 1 and every core the JVM sees
-/// - `--quick true` One short measurement without warmup, to check that the benchmarks run. Can't be saved
-/// - `--save <dir>` Also copies the files of each implementation that ran into this directory, replacing the saved
-///   ones. Only allowed without `--include`, so a saved file always has every op
+/// Run by benchmarkRun, which passes each `-P<name>=<value>` as `--<name> <value>`, and the results and saved
+/// directories as `--out <dir>` and `--save <dir>`. [#USAGE] lists the options, which `-Phelp` prints
 public class BenchmarkRunner {
+    static final String USAGE = String.join("\n",
+            "Options of benchmarkRun, as -P<name>=<value>:",
+            "  -Pinclude=<regex>          Only the benchmarks that match. Without it, every op runs",
+            "  -Pimpl=<names>             Only these implementations, separated by commas. Without it, every one",
+            "                             that runs on this machine",
+            "  -Pthreads=<counts>         Thread counts, separated by commas. Default 1, half the cores and every core",
+            "  -Pprogress=<minutes>       Prints the elapsed time, trials done and time left after the first trial",
+            "                             to end once this long has passed since the last print. Default 5",
+            "  -Pquick                    One short measurement without warmup, to check that the benchmarks run",
+            "  -Psave                     Also saves each implementation that ran in results/benchmark/<profile>,",
+            "                             replacing the saved ones. Only a run of every op without -Pquick",
+            "  -Pprofile=<name>           Name of the saved results, e.g. the machine's. Default the platform, e.g.",
+            "                             linux-x86_64",
+            "  -Phelp                     Prints this",
+            "Results are written to libs/benchmark/build/reports/benchmark. At the end it prints the total time");
+
     public static void main( String[] args ) throws Exception {
         Map<String, String> options = parse(args);
+        if (options.containsKey("help")) {
+            System.out.println(USAGE);
+            return;
+        }
         File out = new File(options.getOrDefault("out", "."));
         String include = options.get("include");
         File save = options.containsKey("save") ? new File(options.get("save")) : null;
@@ -55,6 +70,7 @@ public class BenchmarkRunner {
             throw new IllegalArgumentException("Only a run of every op can be saved, so --save can't have --include");
         if (save != null && quick)
             throw new IllegalArgumentException("A quick run can't be saved");
+        double progressMinutes = Double.parseDouble(options.getOrDefault("progress", "5"));
         List<Implementation> requested = requested(options.get("impl"));
         String[] threads = threads(options.get("threads"));
 
@@ -92,14 +108,16 @@ public class BenchmarkRunner {
         System.out.println("# BoofCV " + BoofVersion.VERSION + " " + BoofVersion.GIT_SHA +
                 (BoofVersion.DIRTY != 0 ? " (dirty)" : ""));
         System.out.println("# " + entries.size() + " ops, " + runs + " runs, threads " + String.join(",", threads));
+        var progress = new TrialProgress(runs, (long)(progressMinutes*60_000), start);
 
         List<RunResult> results = new ArrayList<>();
+        Map<String, String> hooks = new LinkedHashMap<>();
         for (int index = 0; index < entries.size(); index++) {
             String name = entries.get(index).getUsername();
             List<String> implementations = implementationsOf.get(index);
-            long seconds = (System.currentTimeMillis() - start)/1000;
-            System.out.printf("# Op %d of %d, %d:%02d elapsed: %s %s%n", index + 1, entries.size(), seconds/60,
-                    seconds%60, name, implementations);
+            System.out.printf("# Op %d of %d, %s elapsed: %s %s%n", index + 1, entries.size(),
+                    TrialProgress.duration(System.currentTimeMillis() - start), name, implementations);
+            hooks.put(name, hookOf(name));
             if (implementations.isEmpty())
                 continue;
             var jmh = new OptionsBuilder()
@@ -108,8 +126,9 @@ public class BenchmarkRunner {
                     .param("threads", threads);
             if (quick)
                 jmh.warmupIterations(0).measurementIterations(1).measurementTime(TimeValue.milliseconds(100));
-            results.addAll(new Runner(jmh.build()).run());
+            results.addAll(new Runner(jmh.build(), progress.wrap(format)).run());
         }
+        System.out.println("# Total time " + TrialProgress.duration(System.currentTimeMillis() - start));
 
         out.mkdirs();
         if (save != null)
@@ -127,7 +146,7 @@ public class BenchmarkRunner {
             try (var stream = new PrintStream(resultFile, StandardCharsets.UTF_8)) {
                 ResultFormatFactory.getInstance(ResultFormatType.JSON, stream).writeOut(own);
             }
-            Files.writeString(metadataFile.toPath(), RunMetadata.toJson(RunMetadata.of(implementation)) + "\n");
+            Files.writeString(metadataFile.toPath(), RunMetadata.toJson(RunMetadata.of(implementation, hooks, start)) + "\n");
             System.out.println("Wrote " + resultFile.getAbsolutePath());
             if (save != null) {
                 copy(resultFile, save);
@@ -163,12 +182,19 @@ public class BenchmarkRunner {
         return options;
     }
 
-    /// The thread counts in 'counts', separated by commas, or 1 and every core the JVM sees if it's null
+    /// The thread counts in 'counts', separated by commas, or if it's null [#defaultThreads] of the cores the JVM sees
     static String[] threads( String counts ) {
         if (counts != null)
             return counts.split(",");
-        int cores = Runtime.getRuntime().availableProcessors();
-        return cores == 1 ? new String[]{"1"} : new String[]{"1", String.valueOf(cores)};
+        return defaultThreads(Runtime.getRuntime().availableProcessors());
+    }
+
+    /// 1, half the cores and every core, without repeats
+    static String[] defaultThreads( int cores ) {
+        var counts = new LinkedHashSet<String>();
+        for (int count : new int[]{1, Math.max(1, cores/2), cores})
+            counts.add(String.valueOf(count));
+        return counts.toArray(new String[0]);
     }
 
     /// The implementations named in 'names', separated by commas, or every supported one if it's null. Throws if one
@@ -191,14 +217,24 @@ public class BenchmarkRunner {
         return found;
     }
 
-    /// Implementations that have the op, e.g. "org.boofcpp.benchmark.threshold.ThresholdingBenchmark.global_otsu"
-    static List<Implementation> implementationsOf( String benchmark ) throws Exception {
+    /// The op's hook field, e.g. "boofcv.alg.filter.blur.BOverrideBlurImageOps.mean"
+    static String hookOf( String benchmark ) throws Exception {
+        Hook hook = hookAnnotation(benchmark);
+        return hook.type().getName() + "." + hook.field();
+    }
+
+    private static Hook hookAnnotation( String benchmark ) throws Exception {
         int split = benchmark.lastIndexOf('.');
         Method method = Class.forName(benchmark.substring(0, split)).getMethod(benchmark.substring(split + 1));
         Hook hook = method.getAnnotation(Hook.class);
         if (hook == null)
             throw new IllegalArgumentException(benchmark + " has no @Hook");
+        return hook;
+    }
 
+    /// Implementations that have the op, e.g. "org.boofcpp.benchmark.threshold.ThresholdingBenchmark.global_otsu"
+    static List<Implementation> implementationsOf( String benchmark ) throws Exception {
+        Hook hook = hookAnnotation(benchmark);
         Field field = hook.type().getField(hook.field());
         List<Implementation> found = new ArrayList<>();
         for (Implementation implementation : Implementation.values()) {

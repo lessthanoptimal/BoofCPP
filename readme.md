@@ -150,44 +150,20 @@ Every file in `benchmark/src` that has a `main()` is its own executable.
 the pool. `./build/benchmark/concurrency --help` prints its manual.
 
 The Java benchmarks use JMH (https://openjdk.java.net/projects/code-tools/jmh/) and call BoofCV's API, once with
-BoofCV's Java code and once for each library that has a native hook for the op, with 1 thread and every core.
+BoofCV's Java code and once for each library that has a native hook for the op, with 1 thread, half the cores and
+every core.
 Results are written to `libs/benchmark/build/reports/benchmark`, one file per implementation.
 ```bash
 ./gradlew :boofcpp-benchmark:benchmarkRun
 ./gradlew :boofcpp-benchmark:benchmarkRun -Pinclude=ThresholdingBenchmark -Pimpl=java,strict -Pthreads=1,8
 ./gradlew :boofcpp-benchmark:benchmarkRun -Pquick
 ```
-`-Pquick` only checks that the benchmarks run. `-Psave` saves a run of every op in `results/benchmark/<platform>`,
-replacing only the implementations that ran, and `benchmarkReport` writes a markdown comparison of the saved results
-to `results/benchmark/<platform>.md`:
+`-Phelp` lists every option, e.g. `-Psave`, which keeps a run in `results/benchmark/<profile>`.
+
 ```bash
-./gradlew :boofcpp-benchmark:benchmarkRun -Psave
-./gradlew :boofcpp-benchmark:benchmarkReport
+./gradlew :boofcpp-benchmark:benchmarkReport -Presults=<dir>
 ```
-`-Presults=<dir>` makes a report of results in another directory, e.g. a copy of another machine's, and writes it
-next to that directory.
-
-Example Results: Java/JNI Benchmark
-```
-| Op | threads | type | java (ms/op) | strict (ms/op) | strict speedup |
-|---|---|---|---|---|---|
-| block_mean | 1 | U8 | 15.7 ± 0.2 | 2.60 ± 0.02 | 6.04x |
-| block_min_max | 1 | U8 | 19.3 ± 0.9 | 1.39 ± 0.11 | 13.85x |
-| block_otsu | 1 | U8 | 35.8 ± 0.3 | 11.7 ± 0.4 | 3.07x |
-| global_fixed | 1 | U8 | 7.69 ± 0.30 | 0.576 ± 0.011 | 13.35x |
-| global_otsu | 1 | U8 | 15.3 ± 0.5 | 4.95 ± 0.15 | 3.09x |
-| local_mean | 1 | U8 | 33.2 ± 1.5 | 9.07 ± 0.38 | 3.66x |
-```
-
-Example Results: C++ Benchmark
-```
-        global_fixed time = 0.825200 (ms)
-         global_otsu time = 4.511800 (ms)
-          local_mean time = 9.113400 (ms)
-       block_min_max time = 1.408000 (ms)
-          block_mean time = 2.695900 (ms)
-          block_otsu time = 11.794299 (ms)
-```
+Writes an HTML and Markdown report of saved results. `-Phelp` lists the options.
 
 # Accuracy
 

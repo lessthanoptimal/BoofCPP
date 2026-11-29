@@ -22,8 +22,8 @@ class BenchmarkReportTest {
         File(dir, "$impl.json").writeText(results.joinToString(",", "[", "]"))
     }
 
-    private fun metadata( impl: String, cpu: String ) {
-        File(dir, "$impl.metadata.json").writeText("""{"date": "2026-11-27", "cpu": "$cpu", "jdk": "25",
+    private fun metadata( impl: String, cores: Int ) {
+        File(dir, "$impl.metadata.json").writeText("""{"date": "2026-11-27", "cores": $cores, "jdk": "25",
             "boofcv": {"version": "1.6", "sha": "0123456789", "dirty": false},
             "boofcpp": {"version": "0.3", "sha": "abcdef0123", "dirty": true}, "native": "gcc"}""")
     }
@@ -33,8 +33,8 @@ class BenchmarkReportTest {
     @Test fun table() {
         write("java", result("otsu", "java", 16, 15.0), result("otsu", "java", 4, 3.0))
         write("strict", result("otsu", "strict", 16, 5.0), result("otsu", "strict", 4, 2.9))
-        metadata("java", "cpu")
-        metadata("strict", "cpu")
+        metadata("java", 4)
+        metadata("strict", 4)
         val lines = BenchmarkReport.render(dir).lines()
 
         val header = lines.indexOf("| Op | threads | type | java (ms/op) | strict (ms/op) | strict speedup |")
@@ -42,17 +42,17 @@ class BenchmarkReportTest {
         assertEquals("| otsu | 4 | U8 | 3.00 ± 0.25 | 2.90 ± 0.25 | **1.03x** |", lines[header + 2])
         assertEquals("| otsu | 16 | U8 | 15.0 ± 0.3 | 5.00 ± 0.25 | 3.00x |", lines[header + 3])
         val build = "BoofCV 1.6 0123456, BoofCPP 0.3 abcdef0 (dirty), gcc"
-        assertTrue(lines.contains("| java | 2026-11-27 | $build | cpu | 25 |"))
+        assertTrue(lines.contains("| java | 2026-11-27 | $build | 4 | 25 |"))
         assertFalse(lines.any { it.startsWith("**Warning") })
     }
 
-    /// Different CPUs give a warning, and an implementation without metadata says so
+    /// Different core counts give a warning, and an implementation without metadata says so
     @Test fun metadataChecks() {
         write("java", result("otsu", "java", 1, 15.0))
         write("strict", result("otsu", "strict", 1, 5.0))
         write("fast", result("otsu", "fast", 1, 4.0))
-        metadata("java", "a")
-        metadata("strict", "b")
+        metadata("java", 4)
+        metadata("strict", 8)
         val lines = BenchmarkReport.render(dir).lines()
         assertTrue(lines.any { it.startsWith("**Warning") })
         assertTrue(lines.contains("| fast | metadata missing | | | |"))
@@ -84,12 +84,46 @@ class BenchmarkReportTest {
     /// The page has the results as JSON in place of the template's placeholder, with "</" escaped
     @Test fun html() {
         write("java", result("otsu</script>", "java", 1, 15.0))
-        metadata("java", "cpu")
+        metadata("java", 4)
         val html = BenchmarkReport.renderHtml(dir)
         assertFalse(html.contains("/*DATA*/"))
         assertFalse(html.contains("otsu</script>"))
         assertTrue(html.contains("""label":"Thresholding.otsu<\/script>"""), html)
         assertTrue(html.contains("""score":15.0"""))
+    }
+
+    /// Each implementation's metadata, then a line per result with its op's hook field and parameters other than
+    /// the implementation and threads
+    @Test fun hookTimes() {
+        write("strict", result("otsu", "strict", 4, 2.5))
+        File(dir, "strict.metadata.json").writeText("""{"platform": "linux-x86_64", "cores": 4,
+            "finished": "2026-11-30 06:35 UTC", "elapsed": "1h 02m 03s", "boofcpp": {"sha": "abc"}, "native": {"strict": "GCC, -O3"},
+            "hooks": {"org.boofcpp.benchmark.ThresholdingBenchmark.otsu": "a.B.globalOtsu"}}""")
+        val lines = BenchmarkReport.renderHookTimes(dir).lines()
+        assertTrue(lines.contains("library,strict,cores,4"), lines.joinToString("\n"))
+        assertTrue(lines.contains("library,strict,boofcpp_sha,abc"))
+        assertTrue(lines.contains("library,strict,finished,2026-11-30 06:35 UTC"))
+        assertTrue(lines.contains("library,strict,elapsed,1h 02m 03s"))
+        assertTrue(lines.contains("library,strict,native.strict,GCC, -O3"))
+        assertTrue(lines.contains("time,a.B.globalOtsu,Thresholding.otsu,type=U8,4,strict,2.5"))
+        assertFalse(lines.any { it.contains("left out") })
+    }
+
+    /// An implementation without metadata is left out, and a comment says so
+    @Test fun hookTimesWithoutMetadata() {
+        write("strict", result("otsu", "strict", 1, 5.0))
+        val lines = BenchmarkReport.renderHookTimes(dir).lines()
+        assertTrue(lines.contains("# strict is left out since it has no metadata file"), lines.joinToString("\n"))
+        assertFalse(lines.any { it.startsWith("time,") || it.startsWith("library,") })
+    }
+
+    /// Results saved without hook fields are left out, and a comment says so
+    @Test fun hookTimesWithoutHooks() {
+        write("java", result("otsu", "java", 1, 15.0))
+        metadata("java", 4)
+        val lines = BenchmarkReport.renderHookTimes(dir).lines()
+        assertTrue(lines[1].startsWith("# 1 results are left out"), lines.joinToString("\n"))
+        assertFalse(lines.any { it.startsWith("time,") })
     }
 
     @Test fun number() {
