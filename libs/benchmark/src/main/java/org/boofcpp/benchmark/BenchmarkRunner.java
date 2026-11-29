@@ -111,13 +111,13 @@ public class BenchmarkRunner {
         var progress = new TrialProgress(runs, (long)(progressMinutes*60_000), start);
 
         List<RunResult> results = new ArrayList<>();
-        Map<String, String> hooks = new LinkedHashMap<>();
+        Map<String, Hook> hooks = new LinkedHashMap<>();
         for (int index = 0; index < entries.size(); index++) {
             String name = entries.get(index).getUsername();
             List<String> implementations = implementationsOf.get(index);
             System.out.printf("# Op %d of %d, %s elapsed: %s %s%n", index + 1, entries.size(),
                     TrialProgress.duration(System.currentTimeMillis() - start), name, implementations);
-            hooks.put(name, hookOf(name));
+            hooks.put(name, hookAnnotation(name));
             if (implementations.isEmpty())
                 continue;
             var jmh = new OptionsBuilder()
@@ -217,13 +217,7 @@ public class BenchmarkRunner {
         return found;
     }
 
-    /// The op's hook field, e.g. "boofcv.alg.filter.blur.BOverrideBlurImageOps.mean"
-    static String hookOf( String benchmark ) throws Exception {
-        Hook hook = hookAnnotation(benchmark);
-        return hook.type().getName() + "." + hook.field();
-    }
-
-    private static Hook hookAnnotation( String benchmark ) throws Exception {
+    static Hook hookAnnotation( String benchmark ) throws Exception {
         int split = benchmark.lastIndexOf('.');
         Method method = Class.forName(benchmark.substring(0, split)).getMethod(benchmark.substring(split + 1));
         Hook hook = method.getAnnotation(Hook.class);

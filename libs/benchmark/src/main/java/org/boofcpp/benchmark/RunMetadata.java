@@ -16,9 +16,11 @@ import java.util.Map;
 /// BoofCV and BoofCPP. Written as `<impl>.metadata.json` next to `<impl>.json`
 public class RunMetadata {
     /// The metadata of a run of 'implementation' on this machine, which started at 'start' milliseconds since the epoch
-    /// and finished now: the start and finish times in UTC and the time in between. 'hooks' is the hook field of each
-    /// op it ran, e.g. "boofcv.alg.filter.blur.BOverrideBlurImageOps.mean"
-    public static Map<String, Object> of( Implementation implementation, Map<String, String> hooks, long start ) {
+    /// and finished now: the start and finish times in UTC and the time in between. 'hooks' is the [Hook] of each op it
+    /// ran.
+    /// Written as the hook field of each op, e.g. "boofcv.alg.filter.blur.BOverrideBlurImageOps.mean", then the
+    /// space-separated [Hook#by] of each op with them and the ops with [Hook#anyImageType]
+    public static Map<String, Object> of( Implementation implementation, Map<String, Hook> hooks, long start ) {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("implementation", implementation.name());
         long finished = System.currentTimeMillis();
@@ -41,7 +43,20 @@ public class RunMetadata {
                 builds.put("fast", BoofCPPFast.nativeBuildInfo());
             m.put("native", builds);
         }
-        m.put("hooks", hooks);
+        Map<String, Object> fields = new LinkedHashMap<>();
+        Map<String, Object> by = new LinkedHashMap<>();
+        Map<String, Object> anyImageType = new LinkedHashMap<>();
+        for (Map.Entry<String, Hook> e : hooks.entrySet()) {
+            Hook hook = e.getValue();
+            fields.put(e.getKey(), hook.type().getName() + "." + hook.field());
+            if (hook.by().length > 0)
+                by.put(e.getKey(), String.join(" ", hook.by()));
+            if (hook.anyImageType())
+                anyImageType.put(e.getKey(), true);
+        }
+        m.put("hooks", fields);
+        m.put("by", by);
+        m.put("anyImageType", anyImageType);
         return m;
     }
 

@@ -24,6 +24,10 @@ public class BoofCPPStrict {
         NativeLoader.load("JNIBoofCPP", "boofcpp-jni");
     }
 
+    /// Strict, for HookSelector
+    public static final HookLibrary LIBRARY =
+            new HookLibrary("strict", BoofCPPStrict::initialize, BoofCPPStrict::nativeBuildInfo);
+
     /**
      * Do nothing function that will cause the static above to be invoked.
      */
