@@ -3,6 +3,7 @@ package org.boofcpp.accuracy;
 import boofcv.BoofVersion;
 import boofcv.concurrency.BoofConcurrency;
 import org.boofcpp.BoofCPPVersion;
+import org.boofcpp.MachineInfo;
 import org.boofcpp.testing.BenchmarkUtils;
 
 import java.io.File;
@@ -40,8 +41,7 @@ public class AccuracyRecord {
 
         AccuracyRecord record = new AccuracyRecord();
         record.info.put("variant", variant);
-        record.info.put("platform", platform());
-        record.info.put("cpu", cpuName());
+        record.info.put("platform", MachineInfo.platform());
         record.info.put("native", nativeBuildInfo);
         record.info.put("java", System.getProperty("java.vendor") + " " + System.getProperty("java.version"));
         record.info.put("boofcpp", BoofCPPVersion.VERSION + " " + BoofCPPVersion.GIT_SHA +
@@ -159,30 +159,6 @@ public class AccuracyRecord {
             }
         }
         return sb.toString();
-    }
-
-    /// Classifier of the platform, e.g. linux-amd64, the same as the native jar's
-    static String platform() {
-        String os = System.getProperty("os.name").toLowerCase(Locale.US);
-        String arch = System.getProperty("os.arch").toLowerCase(Locale.US);
-        if (os.contains("linux"))
-            return "linux-" + arch;
-        if (os.contains("mac"))
-            return "macos-" + arch;
-        if (os.contains("windows"))
-            return "windows-" + arch;
-        return "unknown-" + arch;
-    }
-
-    /// The CPU's model name on Linux. Elsewhere its architecture
-    static String cpuName() {
-        try {
-            for (String line : Files.readAllLines(new File("/proc/cpuinfo").toPath())) {
-                if (line.startsWith("model name") || line.startsWith("Model"))
-                    return line.substring(line.indexOf(':') + 1).trim();
-            }
-        } catch (IOException ignore) {}
-        return System.getProperty("os.arch");
     }
 
     static String escape( String s ) {
