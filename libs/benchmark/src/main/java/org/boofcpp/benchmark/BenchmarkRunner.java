@@ -237,11 +237,13 @@ public class BenchmarkRunner {
 
     static Hook hookAnnotation( String benchmark ) throws Exception {
         int split = benchmark.lastIndexOf('.');
-        Method method = Class.forName(benchmark.substring(0, split)).getMethod(benchmark.substring(split + 1));
-        Hook hook = method.getAnnotation(Hook.class);
-        if (hook == null)
-            throw new IllegalArgumentException(benchmark + " has no @Hook");
-        return hook;
+        String name = benchmark.substring(split + 1);
+        // A benchmark method can take its own @State as an argument
+        for (Method method : Class.forName(benchmark.substring(0, split)).getMethods()) {
+            if (method.getName().equals(name) && method.isAnnotationPresent(Hook.class))
+                return method.getAnnotation(Hook.class);
+        }
+        throw new IllegalArgumentException(benchmark + " has no @Hook");
     }
 
     /// Implementations that have the op, e.g. "org.boofcpp.benchmark.threshold.ThresholdingBenchmark.global_otsu"

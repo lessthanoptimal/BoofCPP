@@ -61,20 +61,21 @@ namespace boofcv {
 
         /// ImageNormalization::max_abs()
         template<class E>
-        static E max_abs( const Gray<E>& input ) {
-            const E first = ImageNormalization::abs_value(input.data[input.offset]);
+        static ImageNormalization::AbsType<E> max_abs( const Gray<E>& input ) {
+            using A = ImageNormalization::AbsType<E>;
+            const A first = ImageNormalization::abs_value(input.data[input.offset]);
             std::mutex lock;
-            E output = first;
+            A output = first;
             BoofConcurrency::loop_blocks(0, input.height)
                     .element_cost(std::max<uint64_t>(1, input.width))
                     .single([&] { output = ImageNormalization::max_abs(input); })
                     .run([&]( uint32_t y0, uint32_t y1 ) {
                         // starts from the first pixel, like the single threaded code, so a NaN is never chosen
-                        E block = first;
+                        A block = first;
                         for (uint32_t y = y0; y < y1; y++) {
                             const E* row = input.data + input.offset + y*input.stride;
                             for (uint32_t x = 0; x < input.width; x++) {
-                                E v = ImageNormalization::abs_value(row[x]);
+                                A v = ImageNormalization::abs_value(row[x]);
                                 if (v > block)
                                     block = v;
                             }

@@ -12,6 +12,11 @@ import boofcv.factory.disparity.FactoryStereoDisparity;
 import boofcv.factory.transform.census.CensusVariants;
 import boofcv.struct.border.BorderType;
 import boofcv.struct.image.GrayF32;
+import boofcv.struct.image.GrayF64;
+import boofcv.struct.image.GrayS16;
+import boofcv.struct.image.GrayS32;
+import boofcv.struct.image.GrayS64;
+import boofcv.struct.image.GrayS8;
 import boofcv.struct.image.GrayU16;
 import boofcv.struct.image.GrayU8;
 import boofcv.struct.image.ImageGray;
@@ -27,8 +32,8 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /// Checks of a variant's stereo block matching against BoofCV's Java implementation, shared by every variant. Integer
 /// scores must give identical results. A variant's test class extends this and passes its hook and the input image
-/// types it supports.
-/// The inputs are GrayU8 and GrayF32; comparisons with a type the variant doesn't support are skipped
+/// types it supports. Comparisons with a type the variant doesn't support are skipped, and so are the error types
+/// BoofCV doesn't support with an image type, which the variant must not support either
 @SuppressWarnings({"rawtypes", "unchecked"})
 public abstract class NativeDisparityBlockMatchChecks extends BoofCPPStandardJUnit {
     private final BOverrideStereoDisparity.CreateBlockMatch hook;
@@ -94,6 +99,47 @@ public abstract class NativeDisparityBlockMatchChecks extends BoofCPPStandardJUn
         return ret;
     }
 
+    /// [#createPair(int,int,int)] as 'type'. Values are scaled and shifted so each type's range matters: signed types
+    /// get negative values, S8 its smallest, 16-bit types 12-bit values, S32 and S64 values that F32 can't store
+    /// exactly, and floating point types a fractional part
+    ImageGray[] createPair( Class type, int width, int height, int maxValue ) {
+        GrayU8[] pair = createPair(width, height, maxValue);
+        var ret = new ImageGray[2];
+        for (int i = 0; i < 2; i++) {
+            ret[i] = GeneralizedImageOps.createSingleBand(type, width, height);
+            for (int y = 0; y < height; y++) {
+                for (int x = 0; x < width; x++) {
+                    int v = pair[i].get(x, y);
+                    double value;
+                    if (type == GrayS8.class) value = v - 128;
+                    else if (type == GrayU16.class) value = v*16;
+                    else if (type == GrayS16.class) value = v*16 - 2048;
+                    else if (type == GrayS32.class) value = v*100_003 - 12_000_000;
+                    else if (type == GrayS64.class) value = v*1_000_000_007L - 100_000_000_000L;
+                    else if (type == GrayF32.class || type == GrayF64.class) value = v + rand.nextDouble()*0.5;
+                    else value = v;
+                    GeneralizedImageOps.set(ret[i], x, y, value);
+                }
+            }
+        }
+        return ret;
+    }
+
+    /// True if BoofCV's Java code can process 'type' with the configuration. Some unsupported configurations throw
+    /// only when processing, e.g. NCC normalizing a GrayF64
+    static boolean javaSupports( ConfigDisparityBM config, Class type ) {
+        BOverrideStereoDisparity.opCreateBlockMatch = null;
+        try {
+            Class dispType = config.subpixel ? GrayF32.class : GrayU8.class;
+            StereoDisparity alg = FactoryStereoDisparity.blockMatch(config, type, dispType);
+            alg.process(GeneralizedImageOps.createSingleBand(type, 10, 8),
+                    GeneralizedImageOps.createSingleBand(type, 10, 8));
+            return true;
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
     /// Every error type: SAD, SSD, ZSSD, NCC, then each census variant
     static List<Consumer<ConfigDisparityBM>> errorTypes() {
         var list = new ArrayList<Consumer<ConfigDisparityBM>>();
@@ -147,6 +193,10 @@ public abstract class NativeDisparityBlockMatchChecks extends BoofCPPStandardJUn
         Class<T> imageType = (Class<T>)left.getClass();
         if (!supports(imageType))
             return 0;
+        if (!javaSupports(config, imageType)) {
+            assertDeclines(config, imageType, dispType);
+            return 0;
+        }
         BOverrideStereoDisparity.opCreateBlockMatch = null;
         StereoDisparity<T, DI> java = FactoryStereoDisparity.blockMatch(config, imageType, dispType);
         StereoDisparity<T, DI> found = create(config, imageType, dispType);
@@ -241,6 +291,46 @@ public abstract class NativeDisparityBlockMatchChecks extends BoofCPPStandardJUn
         assertTrue(withValid > count*0.9, "withValid=" + withValid);
     }
 
+    /// The hook returns null or throws a RuntimeException, so BoofCV uses its Java implementation
+    void assertDeclines( ConfigDisparityBM config, Class type, Class dispType ) {
+        try {
+            assertNull(hook.create(config, type, dispType), config.errorType + " " + type.getSimpleName());
+        } catch (RuntimeException ignore) {}
+    }
+
+    /// Every error type with every image type the variant supports, other than the GrayU8 and GrayF32 of
+    /// [#compareGrid()]. Types BoofCV doesn't support with an error type must be declined
+    @Test void compareTypes() {
+        BorderType[] borders = {BorderType.REFLECT, BorderType.ZERO};
+        int compared = 0;
+        for (Class type : imageTypes) {
+            if (type == GrayU8.class || type == GrayF32.class)
+                continue;
+            ImageGray[] textured = createPair(type, 37, 29, 255);
+            ImageGray[] lowTexture = createPair(type, 37, 29, 4);
+            for (Consumer<ConfigDisparityBM> error : errorTypes())
+                for (boolean normalize : new boolean[]{true, false})
+                    for (BorderType border : borders)
+                        for (boolean subpixel : new boolean[]{false, true}) {
+                            ConfigDisparityBM config = createConfig(subpixel);
+                            error.accept(config);
+                            if (!normalize && config.errorType != DisparityError.NCC)
+                                continue;
+                            config.configNCC.normalizeInput = normalize;
+                            config.border = border;
+                            if (config.errorType == DisparityError.CENSUS)
+                                config.maxPerPixelError = 3;
+                            for (ImageGray[] pair : List.of(textured, lowTexture)) {
+                                Class dispType = subpixel ? GrayF32.class : GrayU8.class;
+                                if (compare(config, dispType, pair[0], pair[1]) > 0)
+                                    compared++;
+                            }
+                        }
+        }
+        if (imageTypes.length > 2)
+            assertTrue(compared > 0);
+    }
+
     /// The floating point running sum is recomputed every catastrophicReset rows
     @Test void catastrophicReset() {
         GrayF32[] pair = createPairF32(40, 45, 255);
@@ -314,19 +404,20 @@ public abstract class NativeDisparityBlockMatchChecks extends BoofCPPStandardJUn
         }
     }
 
-    /// Every error type with a supported image type gives the variant's block matcher. Other types give null or throw a
-    /// RuntimeException, so BoofCV uses its Java implementation
+    /// Every error type with a supported image type that BoofCV also supports gives the variant's block matcher. Other
+    /// types give null or throw a RuntimeException, so BoofCV uses its Java implementation
     @Test void supportedTypes() {
         var config = new ConfigDisparityBM();
         for (DisparityError error : DisparityError.values()) {
             config.errorType = error;
-            for (Class type : imageTypes) {
-                assertNotNull(hook.create(config, type, GrayF32.class), error.name() + " " + type.getSimpleName());
-            }
-            for (Class type : BoofCPPTesting.unsupported(imageTypes)) {
-                try {
-                    assertNull(hook.create(config, type, GrayF32.class), error.name() + " " + type.getSimpleName());
-                } catch (RuntimeException ignore) {}
+            for (boolean normalize : new boolean[]{true, false}) {
+                config.configNCC.normalizeInput = normalize;
+                for (Class type : BoofCPPTesting.GRAY_TYPES) {
+                    if (supports(type) && javaSupports(config, type))
+                        assertNotNull(hook.create(config, type, GrayF32.class), error + " " + type.getSimpleName());
+                    else
+                        assertDeclines(config, type, GrayF32.class);
+                }
             }
         }
     }
@@ -387,17 +478,19 @@ public abstract class NativeDisparityBlockMatchChecks extends BoofCPPStandardJUn
         for (Consumer<ConfigDisparityBM> error : errorTypes()) {
             error.accept(config);
             for (Class type : imageTypes) {
+                if (!javaSupports(config, type))
+                    continue;
+                BOverrideStereoDisparity.opCreateBlockMatch = hook;
                 assertEquals(create(config, type, GrayF32.class).getClass(),
                         FactoryStereoDisparity.blockMatch(config, type, GrayF32.class).getClass());
             }
-        }
-
-        config.errorType = DisparityError.SAD;
-        if (!supports(GrayU16.class)) {
-            BOverrideStereoDisparity.opCreateBlockMatch = null;
-            Class java = FactoryStereoDisparity.blockMatch(config, GrayU16.class, GrayF32.class).getClass();
-            BOverrideStereoDisparity.opCreateBlockMatch = hook;
-            assertEquals(java, FactoryStereoDisparity.blockMatch(config, GrayU16.class, GrayF32.class).getClass());
+            for (Class type : BoofCPPTesting.unsupported(imageTypes)) {
+                if (!javaSupports(config, type))
+                    continue;
+                Class java = FactoryStereoDisparity.blockMatch(config, type, GrayF32.class).getClass();
+                BOverrideStereoDisparity.opCreateBlockMatch = hook;
+                assertEquals(java, FactoryStereoDisparity.blockMatch(config, type, GrayF32.class).getClass());
+            }
         }
     }
 

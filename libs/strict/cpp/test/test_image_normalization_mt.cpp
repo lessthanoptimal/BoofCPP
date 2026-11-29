@@ -19,6 +19,8 @@ protected:
         Gray<E> input = subimage(parent, width, height);
         if constexpr (std::is_floating_point<E>::value)
             ImageMiscOps::fill_uniform(input, (E)-250, (E)300, rng);
+        else if constexpr (std::is_signed<E>::value)
+            ImageMiscOps::fill_uniform(input, (E)-100, (E)120, rng);
         else
             ImageMiscOps::fill_uniform(input, (E)0, (E)255, rng);
         const string name = "size " + to_string(width) + "x" + to_string(height);
@@ -52,6 +54,11 @@ protected:
 };
 
 TEST_F(ImageNormalization_MTTest, U8) { check_all<U8>(); }
+TEST_F(ImageNormalization_MTTest, S8) { check_all<S8>(); }
+TEST_F(ImageNormalization_MTTest, U16) { check_all<U16>(); }
+TEST_F(ImageNormalization_MTTest, S16) { check_all<S16>(); }
+TEST_F(ImageNormalization_MTTest, S32) { check_all<S32>(); }
+TEST_F(ImageNormalization_MTTest, S64) { check_all<S64>(); }
 TEST_F(ImageNormalization_MTTest, F32) { check_all<F32>(); }
 
 /// A NaN is never the largest absolute value, unless it's the first pixel, the same as single threaded

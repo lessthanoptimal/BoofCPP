@@ -18,4 +18,15 @@ public class Images {
         GConvertImage.convert(gray, image);
         return image;
     }
+
+    /// BenchmarkUtils.stereoPair() as images of 'type', e.g. "U16"
+    public static ImageGray[] stereoPair( String type ) {
+        GrayU8[] pair = BenchmarkUtils.stereoPair();
+        var ret = new ImageGray[2];
+        for (int i = 0; i < 2; i++) {
+            ret[i] = GeneralizedImageOps.createSingleBand(ImageDataType.valueOf(type), pair[i].width, pair[i].height);
+            GConvertImage.convert(pair[i], ret[i]);
+        }
+        return ret;
+    }
 }

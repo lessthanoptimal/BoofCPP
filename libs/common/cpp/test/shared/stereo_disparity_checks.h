@@ -166,6 +166,12 @@ namespace stereo_disparity_checks {
         compare_census_to_hand_built<S64, F32, F32>(rng, CensusVariants::CIRCLE_9, EXTENDED);
     }
 
+    inline void factory_stereo_disparity_block_match_census_U16_same_as_hand_built( std::mt19937& rng ) {
+        compare_census_to_hand_built<U8, F32, U16>(rng, CensusVariants::BLOCK_3_3, REFLECT);
+        compare_census_to_hand_built<S32, U8, U16>(rng, CensusVariants::BLOCK_5_5, ZERO);
+        compare_census_to_hand_built<S64, F32, U16>(rng, CensusVariants::CIRCLE_9, EXTENDED);
+    }
+
     /// Builds the pipeline for SAD, SSD, ZSSD, or NCC by hand and compares the results
     template<class E, class D>
     void compare_error_to_hand_built( std::mt19937& rng, DisparityError error, bool normalize_input,
@@ -258,13 +264,20 @@ namespace stereo_disparity_checks {
         ASSERT_GT(valid, disparity.data_length/4) << DISPARITY_ERROR_NAMES[(int)error];
     }
 
+    /// Every error type the factory supports with E: SAD and SSD only with U8, U16, S16 and F32, and NCC with its
+    /// input normalized except with F64
     template<class E>
     void compare_every_error_to_hand_built( std::mt19937& rng ) {
         for (DisparityError error : {DisparityError::SAD, DisparityError::SSD, DisparityError::ZSSD,
                                      DisparityError::NCC}) {
-            compare_error_to_hand_built<E, U8>(rng, error, true, REFLECT);
-            compare_error_to_hand_built<E, F32>(rng, error, true, REFLECT);
-            compare_error_to_hand_built<E, F32>(rng, error, true, ZERO);
+            if constexpr (!tested::FactoryStereoDisparity::row_format_type<E>()) {
+                if (error == DisparityError::SAD || error == DisparityError::SSD)
+                    continue;
+            }
+            const bool normalize = !std::is_same<E, F64>::value;
+            compare_error_to_hand_built<E, U8>(rng, error, normalize, REFLECT);
+            compare_error_to_hand_built<E, F32>(rng, error, normalize, REFLECT);
+            compare_error_to_hand_built<E, F32>(rng, error, normalize, ZERO);
         }
         compare_error_to_hand_built<E, F32>(rng, DisparityError::NCC, false, REFLECT);
     }
@@ -275,6 +288,16 @@ namespace stereo_disparity_checks {
 
     inline void factory_stereo_disparity_block_match_errors_same_as_hand_built_F32( std::mt19937& rng ) {
         compare_every_error_to_hand_built<F32>(rng);
+    }
+
+    /// The other gray types. SAD and SSD of U16 and S16, the rest only through ZSSD and NCC
+    inline void factory_stereo_disparity_block_match_errors_same_as_hand_built_other_types( std::mt19937& rng ) {
+        compare_every_error_to_hand_built<S8>(rng);
+        compare_every_error_to_hand_built<U16>(rng);
+        compare_every_error_to_hand_built<S16>(rng);
+        compare_every_error_to_hand_built<S32>(rng);
+        compare_every_error_to_hand_built<S64>(rng);
+        compare_every_error_to_hand_built<F64>(rng);
     }
 
     /// The local statistics of ZSSD and NCC need a region radius of at least 1
@@ -345,9 +368,20 @@ namespace stereo_disparity_checks {
         EXPECT_THROW((tested::FactoryStereoDisparity::block_match<U8, U8>(create_sad_config(true))), invalid_argument);
         EXPECT_THROW((tested::FactoryStereoDisparity::block_match<U8, F32>(create_sad_config(false))),
                      invalid_argument);
-        // only U8 and F32 images
-        EXPECT_THROW((tested::FactoryStereoDisparity::block_match<U16, F32>(create_sad_config(true))),
+        // image types BoofCV doesn't support for the error type
+        EXPECT_THROW((tested::FactoryStereoDisparity::block_match<S8, F32>(create_sad_config(true))),
                      invalid_argument);
+        EXPECT_THROW((tested::FactoryStereoDisparity::block_match<F64, F32>(create_sad_config(true))),
+                     invalid_argument);
+        ConfigDisparityBM census = create_sad_config(true);
+        census.error_type = DisparityError::CENSUS;
+        EXPECT_THROW((tested::FactoryStereoDisparity::block_match<S16, F32>(census)), invalid_argument);
+        ConfigDisparityBM ncc = create_sad_config(true);
+        ncc.error_type = DisparityError::NCC;
+        ncc.config_ncc.normalize_input = true;
+        EXPECT_THROW((tested::FactoryStereoDisparity::block_match<F64, F32>(ncc)), invalid_argument);
+        ncc.config_ncc.normalize_input = false;
+        EXPECT_NE(nullptr, (tested::FactoryStereoDisparity::block_match<F64, F32>(ncc)));
         // invalid configuration
         ConfigDisparityBM config = create_sad_config(true);
         config.disparity_range = 0;
