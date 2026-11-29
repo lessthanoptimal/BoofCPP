@@ -21,7 +21,8 @@ public abstract class ImplementationBenchmark {
     public String impl;
 
     /// Threads of the native code and of BoofCV's Java code. 1 is single threaded, which is the speed target against
-    /// Java. [BenchmarkRunner] also runs every core the JVM sees, so slower cores, e.g. big.LITTLE's, are included
+    /// Java. [BenchmarkRunner] also runs half the cores and every core the JVM sees, so slower cores, e.g.
+    /// big.LITTLE's, are included
     @Param({"1"})
     public int threads;
 

@@ -39,7 +39,7 @@ td.slow { color: var(--slow); background: var(--slow-bg); font-weight: 600; }
 <body>
 <h1>__TITLE__</h1>
 <div class="wrap"><table id="metadata"></table></div>
-<p id="warning" class="warning" hidden>The implementations ran on different CPUs or JDKs, so their times can't be
+<p id="warning" class="warning" hidden>The implementations ran on different machines or JDKs, so their times can't be
     compared.</p>
 <div class="controls">
     <label>Show <select id="mode">
@@ -207,7 +207,7 @@ function options( select, values ) {
 function setup() {
     const meta = document.getElementById("metadata");
     const head = document.createElement("tr");
-    for (const name of ["Implementation", "Date", "Build", "CPU", "JDK"]) {
+    for (const name of ["Implementation", "Date", "Build", "Cores", "JDK"]) {
         const th = document.createElement("th");
         th.textContent = name;
         th.className = "text";
@@ -216,7 +216,7 @@ function setup() {
     meta.appendChild(head);
     for (const m of REPORT.metadata) {
         const tr = document.createElement("tr");
-        for (const v of [m.impl, m.date, m.build, m.cpu, m.jdk])
+        for (const v of [m.impl, m.date, m.build, m.cores, m.jdk])
             cell(tr, v === null ? "metadata missing" : v, "text");
         meta.appendChild(tr);
     }

@@ -22,17 +22,26 @@ dependencies {
     implementation(testFixtures(project(":boofcpp-common")))
     implementation(libs.jmh.core)
     annotationProcessor(libs.jmh.generator.annprocess)
+
+    testImplementation(platform(libs.junit.bom))
+    testImplementation(libs.junit.jupiter.api)
+    testRuntimeOnly(libs.junit.jupiter.engine)
+    testRuntimeOnly(libs.junit.platform.launcher)
 }
 
 tasks.withType<JavaCompile>().configureEach {
     options.release = 11
 }
 
-// Runs the benchmarks with BenchmarkRunner, which picks the implementations of each op, and writes each
-// implementation's results to build/reports/benchmark. -Pinclude=<regex> runs only the matching benchmarks,
-// -Pimpl=<names> only those implementations, separated by commas, -Pthreads=<counts> those thread counts instead of 1
-// and every core, -Pquick one short measurement to check that they run, and -Psave also saves each implementation
-// that ran in results/benchmark/<platform>. Only a full run of every op can be saved
+tasks.test {
+    useJUnitPlatform()
+    jvmArgs("--enable-native-access=ALL-UNNAMED")
+}
+
+// Name of the saved results, -Pprofile=<name>, e.g. the machine's name. Defaults to the platform, e.g. linux-x86_64
+val profile: String = providers.gradleProperty("profile").getOrElse(platformName())
+
+// Runs the benchmarks with BenchmarkRunner, which picks the implementations of each op. -Phelp lists the options
 tasks.register<JavaExec>("benchmarkRun") {
     description = "Runs the JMH benchmarks of every implementation"
     classpath = sourceSets.main.get().runtimeClasspath
@@ -45,20 +54,25 @@ tasks.register<JavaExec>("benchmarkRun") {
     providers.gradleProperty("include").orNull?.let { runnerArgs += listOf("--include", it) }
     providers.gradleProperty("impl").orNull?.let { runnerArgs += listOf("--impl", it) }
     providers.gradleProperty("threads").orNull?.let { runnerArgs += listOf("--threads", it) }
+    providers.gradleProperty("progress").orNull?.let { runnerArgs += listOf("--progress", it) }
+    if (providers.gradleProperty("help").isPresent)
+        runnerArgs += listOf("--help", "true")
     if (providers.gradleProperty("quick").isPresent)
         runnerArgs += listOf("--quick", "true")
     if (providers.gradleProperty("save").isPresent)
-        runnerArgs += listOf("--save", rootProject.file("results/benchmark/${platformName()}").path)
+        runnerArgs += listOf("--save", rootProject.file("results/benchmark/$profile").path)
     args(runnerArgs)
 }
 
-// Writes results/benchmark/<platform>.md and .html, comparing the implementations saved in
-// results/benchmark/<platform>. -Presults=<dir> reads another directory of results instead, and writes <dir>.md and
-// <dir>.html next to it. A relative directory is relative to the repository root
+// Writes the reports and hook times of a profile's saved results. -Phelp lists the options
 tasks.register<BenchmarkReportTask>("benchmarkReport") {
-    description = "Writes the markdown and HTML reports of this platform's saved benchmark results"
-    val dir = rootProject.file(providers.gradleProperty("results").getOrElse("results/benchmark/${platformName()}"))
-    results = dir
-    report = dir.resolveSibling("${dir.name}.md")
-    html = dir.resolveSibling("${dir.name}.html")
+    description = "Writes the markdown and HTML reports of a profile's saved benchmark results"
+    help = providers.gradleProperty("help").isPresent
+    if (!help.get()) {
+        val dir = rootProject.file(providers.gradleProperty("results").getOrElse("results/benchmark/$profile"))
+        results = dir
+        report = dir.resolveSibling("${dir.name}.md")
+        html = dir.resolveSibling("${dir.name}.html")
+        hookTimes = dir.resolveSibling("${dir.name}.hooks.csv")
+    }
 }
