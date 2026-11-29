@@ -192,6 +192,7 @@ HookSelector.initialize(new ConfigHookSelection(), times, BoofCPPStrict.LIBRARY,
 `ConfigHookSelection` sets the rule (a hook isn't used for an image type and thread count if any or only if every
 case there, e.g. an image size, is slower),
 the minimum speedup, 1.05x by default, and what to do when the profile is from another platform or build.
+[examples](examples) shows how to load one.
 
 A profile only fits the machine and build it was measured on, so run it again after updating BoofCPP or BoofCV, and
 close other heavy programs while it runs.
