@@ -62,14 +62,20 @@ namespace boofcv {
             PixelMath::multiply(output, (F32)(1.0/parameters.divisor), output);
         }
 
+        /// Type of max_abs(): int32_t for integers of up to 32 bits, so -128 of S8 is 128, int64_t for S64, else 'E'.
+        /// BoofCV's ImageStatistics.maxAbs() return types
+        template<class E>
+        using AbsType = typename std::conditional<std::is_floating_point<E>::value, E,
+                typename std::conditional<(sizeof(E) > 4), int64_t, int32_t>::type>::type;
+
         /// Largest absolute pixel value. BoofCV's ImageStatistics.maxAbs()
         template<class E>
-        static E max_abs( const Gray<E>& input ) {
-            E output = abs_value(input.data[input.offset]);
+        static AbsType<E> max_abs( const Gray<E>& input ) {
+            AbsType<E> output = abs_value(input.data[input.offset]);
             for (uint32_t y = 0; y < input.height; y++) {
                 const E* row = input.data + input.offset + y*input.stride;
                 for (uint32_t x = 0; x < input.width; x++) {
-                    E v = abs_value(row[x]);
+                    AbsType<E> v = abs_value(row[x]);
                     if (v > output)
                         output = v;
                 }
@@ -95,11 +101,11 @@ namespace boofcv {
         }
 
         template<class E>
-        static E abs_value( E v ) {
+        static AbsType<E> abs_value( E v ) {
             if constexpr (std::is_unsigned<E>::value)
-                return v;
+                return (AbsType<E>)v;
             else
-                return std::abs(v);
+                return std::abs((AbsType<E>)v);
         }
     };
 }

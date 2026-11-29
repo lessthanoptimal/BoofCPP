@@ -13,7 +13,8 @@ using namespace boofcv;
 class FactoryStereoDisparity_MTTest : public boofcv::ConcurrentTest {
 protected:
     /// Every error type, so every part BlockMatchParts_MT replaces is used: SAD and SSD only match blocks, ZSSD and
-    /// NCC without normalization convert the input, NCC with it normalizes, and census transforms it
+    /// NCC without normalization convert the input, NCC with it normalizes, and census transforms it. Those E
+    /// supports
     template<class E>
     void check_every_error() {
         Gray<E> left(30, 20), right(30, 20);
@@ -29,6 +30,8 @@ protected:
             config.config_ncc.normalize_input = normalize;
             config.disparity_range = 10;
             config.save_score = true;
+            if (!FactoryStereoDisparity::supports<E>(config))
+                continue;
             const string what = string(DISPARITY_ERROR_NAMES[(int)error]) + " normalize " + to_string(normalize);
 
             auto expected = FactoryStereoDisparity::block_match<E, F32>(config);
@@ -46,7 +49,13 @@ protected:
 };
 
 TEST_F(FactoryStereoDisparity_MTTest, U8) { check_every_error<U8>(); }
+TEST_F(FactoryStereoDisparity_MTTest, S8) { check_every_error<S8>(); }
+TEST_F(FactoryStereoDisparity_MTTest, U16) { check_every_error<U16>(); }
+TEST_F(FactoryStereoDisparity_MTTest, S16) { check_every_error<S16>(); }
+TEST_F(FactoryStereoDisparity_MTTest, S32) { check_every_error<S32>(); }
+TEST_F(FactoryStereoDisparity_MTTest, S64) { check_every_error<S64>(); }
 TEST_F(FactoryStereoDisparity_MTTest, F32) { check_every_error<F32>(); }
+TEST_F(FactoryStereoDisparity_MTTest, F64) { check_every_error<F64>(); }
 
 class FactoryCensusTransform_MTTest : public boofcv::ConcurrentTest {};
 

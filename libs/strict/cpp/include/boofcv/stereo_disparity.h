@@ -284,12 +284,39 @@ namespace boofcv {
     template<class Parts>
     class FactoryBlockMatch {
     public:
-        /// Block matching. Throws std::invalid_argument if the configuration isn't supported.
+        /// True if SAD and SSD support input images of type E: U8, U16, S16 and F32
+        template<class E>
+        static constexpr bool row_format_type() {
+            return std::is_same<E, U8>::value || std::is_same<E, U16>::value || std::is_same<E, S16>::value ||
+                   std::is_same<E, F32>::value;
+        }
+
+        /// True if the census transform supports input images of type E: U8, U16 and F32
+        template<class E>
+        static constexpr bool census_type() {
+            return std::is_same<E, U8>::value || std::is_same<E, U16>::value || std::is_same<E, F32>::value;
+        }
+
+        /// True if 'config' supports input images of type E. SAD and SSD: see row_format_type(). Census: see
+        /// census_type(). ZSSD and NCC convert any gray type to F32, except that NCC can't normalize F64
+        template<class E>
+        static bool supports( const ConfigDisparityBM& config ) {
+            switch (config.error_type) {
+                case DisparityError::SAD:
+                case DisparityError::SSD: return row_format_type<E>();
+                case DisparityError::CENSUS: return census_type<E>();
+                case DisparityError::ZSSD: return true;
+                case DisparityError::NCC: return !config.config_ncc.normalize_input || !std::is_same<E, F64>::value;
+                default: return false;
+            }
+        }
+
+        /// Block matching. Throws std::invalid_argument if the configuration isn't supported, see supports().
         ///
         /// The border in the configuration is used by block matching, the census transform, and the local statistics
         /// of ZSSD and NCC.
         ///
-        /// @tparam E Input image type. U8 or F32
+        /// @tparam E Input image type. Any gray type: U8, S8, U16, S16, S32, S64, F32 or F64
         /// @tparam D Disparity image type. F32 if subpixel is on, otherwise U8
         template<class E, class D>
         static std::unique_ptr<StereoDisparityBlockMatch<E, D>> block_match( const ConfigDisparityBM& config ) {
@@ -299,24 +326,30 @@ namespace boofcv {
                 throw std::invalid_argument("With subpixel on, disparity image must be F32");
             if (!config.subpixel && !std::is_same<D, U8>::value)
                 throw std::invalid_argument("With subpixel off, disparity image must be U8");
-            if (!std::is_same<E, U8>::value && !std::is_same<E, F32>::value)
-                throw std::invalid_argument("Only U8 and F32 images are supported");
+            if (!supports<E>(config))
+                throw std::invalid_argument("Image type isn't supported by the error type");
 
             std::unique_ptr<StereoDisparityBlockMatch<E, D>> ret;
             switch (config.error_type) {
                 case DisparityError::SAD:
-                    if constexpr (std::is_same<E, U8>::value) {
-                        if (small_scores(config, 255)) {
-                            using S = typename Parts::SmallScore;
-                            ret = create_row_format<E, D, S>(config, std::make_shared<BlockRowScoreSad<E, S>>());
-                            break;
+                    if constexpr (row_format_type<E>()) {
+                        if constexpr (std::is_same<E, U8>::value) {
+                            if (small_scores(config, 255)) {
+                                using S = typename Parts::SmallScore;
+                                ret = create_row_format<E, D, S>(config, std::make_shared<BlockRowScoreSad<E, S>>());
+                                break;
+                            }
                         }
+                        ret = create_row_format<E, D, BlockScoreType<E>>(config,
+                                                                         std::make_shared<BlockRowScoreSad<E>>());
                     }
-                    ret = create_row_format<E, D, BlockScoreType<E>>(config, std::make_shared<BlockRowScoreSad<E>>());
                     break;
 
                 case DisparityError::SSD:
-                    ret = create_row_format<E, D, BlockScoreType<E>>(config, std::make_shared<BlockRowScoreSsd<E>>());
+                    if constexpr (row_format_type<E>()) {
+                        ret = create_row_format<E, D, BlockScoreType<E>>(config,
+                                                                         std::make_shared<BlockRowScoreSsd<E>>());
+                    }
                     break;
 
                 case DisparityError::ZSSD:
@@ -331,16 +364,18 @@ namespace boofcv {
                             (F32)config.config_ncc.eps), config.config_ncc.normalize_input);
                     break;
 
-                case DisparityError::CENSUS: {
-                    const CensusVariants variant = config.config_census.variant;
-                    if (variant == CensusVariants::BLOCK_3_3) {
-                        ret = create_census<E, U8, D>(config);
-                    } else if (variant == CensusVariants::BLOCK_5_5) {
-                        ret = create_census<E, S32, D>(config);
-                    } else {
-                        ret = create_census<E, S64, D>(config);
+                case DisparityError::CENSUS:
+                    if constexpr (census_type<E>()) {
+                        const CensusVariants variant = config.config_census.variant;
+                        if (variant == CensusVariants::BLOCK_3_3) {
+                            ret = create_census<E, U8, D>(config);
+                        } else if (variant == CensusVariants::BLOCK_5_5) {
+                            ret = create_census<E, S32, D>(config);
+                        } else {
+                            ret = create_census<E, S64, D>(config);
+                        }
                     }
-                } break;
+                    break;
 
                 default:
                     throw std::invalid_argument("Unknown error type");

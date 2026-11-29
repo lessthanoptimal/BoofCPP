@@ -98,6 +98,22 @@ TEST_F(ImageNormalizationTest, max_abs) {
     ImageMiscOps::fill(u8, (U8)3);
     u8.at(1, 2) = 250;
     EXPECT_EQ(250, ImageNormalization::max_abs(u8));
+
+    // The smallest signed values have no positive counterpart in their own type
+    Gray<S8> s8(5, 4);
+    ImageMiscOps::fill(s8, (S8)3);
+    s8.at(3, 0) = -128;
+    EXPECT_EQ(128, ImageNormalization::max_abs(s8));
+
+    Gray<S16> s16(5, 4);
+    ImageMiscOps::fill(s16, (S16)3);
+    s16.at(0, 3) = -32768;
+    EXPECT_EQ(32768, ImageNormalization::max_abs(s16));
+
+    Gray<S64> s64(5, 4);
+    ImageMiscOps::fill(s64, (S64)3);
+    s64.at(2, 2) = -((S64)1 << 40);
+    EXPECT_EQ((S64)1 << 40, ImageNormalization::max_abs(s64));
 }
 
 /// Each row is summed on its own, then the row totals are added in row order. Values of very different

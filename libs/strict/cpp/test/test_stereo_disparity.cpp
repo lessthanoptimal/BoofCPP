@@ -23,11 +23,17 @@ TEST_F(FactoryStereoDisparityTest, block_match_census_same_as_hand_built) {
 TEST_F(FactoryStereoDisparityTest, block_match_census_F32_same_as_hand_built) {
     factory_stereo_disparity_block_match_census_F32_same_as_hand_built(rng);
 }
+TEST_F(FactoryStereoDisparityTest, block_match_census_U16_same_as_hand_built) {
+    factory_stereo_disparity_block_match_census_U16_same_as_hand_built(rng);
+}
 TEST_F(FactoryStereoDisparityTest, block_match_errors_same_as_hand_built_U8) {
     factory_stereo_disparity_block_match_errors_same_as_hand_built_U8(rng);
 }
 TEST_F(FactoryStereoDisparityTest, block_match_errors_same_as_hand_built_F32) {
     factory_stereo_disparity_block_match_errors_same_as_hand_built_F32(rng);
+}
+TEST_F(FactoryStereoDisparityTest, block_match_errors_same_as_hand_built_other_types) {
+    factory_stereo_disparity_block_match_errors_same_as_hand_built_other_types(rng);
 }
 TEST_F(FactoryStereoDisparityTest, block_match_zssd_ncc_zero_radius) {
     factory_stereo_disparity_block_match_zssd_ncc_zero_radius(rng);
@@ -47,16 +53,17 @@ TEST_F(StereoDisparityBlockMatchTest, caller_owned_images_must_match_shape) {
 
 namespace {
     /// Pair of type E. A small max_value gives low texture, with many equal scores
+    /// Pair of type E with values from 'offset' to offset + max_value
     template<class E>
     void create_pair( std::mt19937& rng, Gray<E>& left, Gray<E>& right, uint32_t width, uint32_t height,
-                      int32_t max_value ) {
+                      int32_t max_value, int32_t offset = 0 ) {
         Gray<U8> left8(1, 1), right8(1, 1);
         create_stereo_pair(rng, left8, right8, width, height, 3);
         left.reshape(width, height);
         right.reshape(width, height);
         for (uint32_t i = 0; i < left8.data_length; i++) {
-            left.data[i] = (E)(left8.data[i]*max_value/255);
-            right.data[i] = (E)(right8.data[i]*max_value/255);
+            left.data[i] = (E)(left8.data[i]*max_value/255 + offset);
+            right.data[i] = (E)(right8.data[i]*max_value/255 + offset);
             if constexpr (std::is_floating_point<E>::value) {
                 left.data[i] += 0.1f*(F32)(i%7);
                 right.data[i] += 0.1f*(F32)(i%5);
@@ -91,9 +98,13 @@ namespace {
                                          DisparityError::NCC, DisparityError::CENSUS};
         const CensusVariants variants[] = {CensusVariants::BLOCK_3_3, CensusVariants::BLOCK_5_5,
                                            CensusVariants::BLOCK_13_5};
+        // 16-bit images get 12-bit values, and S16 negative ones too. SSD of the 9x9 region still fits int32_t
+        const bool wide = sizeof(E) == 2;
+        const int32_t max_value = wide ? 4095 : 255;
+        const int32_t offset = std::is_same<E, S16>::value ? -2048 : 0;
         Gray<E> textured_l(1, 1), textured_r(1, 1), flat_l(1, 1), flat_r(1, 1);
-        create_pair(rng, textured_l, textured_r, 37, 29, 255);
-        create_pair(rng, flat_l, flat_r, 37, 29, 3);
+        create_pair(rng, textured_l, textured_r, 37, 29, max_value, offset);
+        create_pair(rng, flat_l, flat_r, 37, 29, 3, offset);
         for (DisparityError error : errors)
         for (CensusVariants variant : variants)
         for (const auto& radius : radii)
@@ -117,6 +128,8 @@ namespace {
             config.validate_r_to_l = (int32_t)check[1];
             config.texture = check[2];
             config.subpixel = subpixel;
+            if (!boofcv::FactoryStereoDisparity::supports<E>(config))
+                continue;
             const std::string what = std::string(DISPARITY_ERROR_NAMES[(int)error]) + " variant " +
                     std::to_string((int)variant) + " r=" + std::to_string(radius[0]) + "," +
                     std::to_string(radius[1]) + " d=" + std::to_string(disparity[0]) + "," +
@@ -137,10 +150,17 @@ namespace {
     }
 }
 
-/// The selectors and 16-bit scores where they fit give the reference's results
+/// The selectors and 16-bit scores where they fit give the reference's results. U16 and S16 are the other types
+/// with SAD and SSD
 TEST_F(FactoryStereoDisparityTest, block_match_same_as_reference_U8) { compare_every_config_to_reference<U8>(rng); }
 TEST_F(FactoryStereoDisparityTest, block_match_same_as_reference_F32) {
     compare_every_config_to_reference<F32>(rng);
+}
+TEST_F(FactoryStereoDisparityTest, block_match_same_as_reference_U16) {
+    compare_every_config_to_reference<U16>(rng);
+}
+TEST_F(FactoryStereoDisparityTest, block_match_same_as_reference_S16) {
+    compare_every_config_to_reference<S16>(rng);
 }
 
 /// 16-bit scores are used only when the region's largest score and the range are below 65535
