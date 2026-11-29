@@ -67,6 +67,8 @@ BoofCPPStrict.initialize()
 BoofCPPFast.initialize()
 ```
 
+To use each hook only where it's faster than Java on your machine, see [Architecture Profile](#architecture-profile).
+
 # Dependencies
 
 The main source code has no external dependencies, making it very easy to build. It needs a C++17 compiler and
@@ -164,6 +166,33 @@ Results are written to `libs/benchmark/build/reports/benchmark`, one file per im
 ./gradlew :boofcpp-benchmark:benchmarkReport -Presults=<dir>
 ```
 Writes an HTML and Markdown report of saved results. `-Phelp` lists the options.
+
+# Architecture Profile
+
+By default, when you load a library it will override all implemented features. However, it is possible for Java
+to be faster. Therefor, you can provide benchmark results and it will automatically enable or disable
+different features. Here's how you do it:
+
+```bash
+./gradlew :boofcpp-benchmark:benchmarkRun -Psave -Pprofile=my-machine # profile the machine
+./gradlew :boofcpp-benchmark:benchmarkReport -Pprofile=my-machine # Generate human readable results to review
+```
+
+`benchmarkReport` also writes `my-machine.hooks.csv`, the time of each hook. Load it with `HookSelector` instead of
+calling `initialize()` and each hook is only used for the image types and thread counts where it's faster than Java on
+this machine, and for those without times:
+
+```Java
+HookTimes times = HookTimes.load(new File("my-machine.hooks.csv"));
+HookSelector.initialize(new ConfigHookSelection(), times, BoofCPPStrict.LIBRARY, BoofCPPFast.LIBRARY);
+```
+
+`ConfigHookSelection` sets the rule (a hook isn't used for an image type and thread count if any or only if every
+case there, e.g. an image size, is slower),
+the minimum speedup, 1.05x by default, and what to do when the profile is from another platform or build.
+
+A profile only fits the machine and build it was measured on, so run it again after updating BoofCPP or BoofCV, and
+close other heavy programs while it runs.
 
 # Accuracy
 

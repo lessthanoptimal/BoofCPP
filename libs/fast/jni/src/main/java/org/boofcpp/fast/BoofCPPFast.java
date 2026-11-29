@@ -1,6 +1,7 @@
 package org.boofcpp.fast;
 
 import boofcv.alg.filter.blur.BOverrideBlurImageOps;
+import org.boofcpp.HookLibrary;
 import org.boofcpp.NativeLoader;
 import org.boofcpp.fast.convolve.NativeImageBlurOps;
 
@@ -11,6 +12,10 @@ public class BoofCPPFast {
     static {
         loaded = NativeLoader.load("JNIBoofCPPFast", "boofcpp-fast-jni");
     }
+
+    /// Fast, for HookSelector
+    public static final HookLibrary LIBRARY =
+            new HookLibrary("fast", BoofCPPFast::initialize, BoofCPPFast::nativeBuildInfo);
 
     /// True if the native library is loaded
     public static boolean isLoaded() {

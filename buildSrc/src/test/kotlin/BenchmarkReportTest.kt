@@ -1,5 +1,6 @@
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
@@ -107,6 +108,26 @@ class BenchmarkReportTest {
         assertTrue(lines.contains("library,strict,native.strict,GCC, -O3"))
         assertTrue(lines.contains("time,a.B.globalOtsu,Thresholding.otsu,type=U8,4,strict,2.5"))
         assertFalse(lines.any { it.contains("left out") })
+    }
+
+    /// A hook's key parameters are written once, and an op with anyImageType has the image type '*'. Ops of one hook
+    /// with different key parameters throw
+    @Test fun hookTimesKeys() {
+        val bm = "DisparityBlockMatchBenchmark"
+        write("strict", result("$bm.sad", mapOf("impl" to "strict", "threads" to "1", "type" to "U8", "error" to "SAD"),
+            5.0), result("$bm.ncc", mapOf("impl" to "strict", "threads" to "1", "type" to "F32", "error" to "NCC"), 7.0))
+        val prefix = "org.boofcpp.benchmark.$bm"
+        fun hooks( nccBy: String ) = File(dir, "strict.metadata.json").writeText("""{"cores": 4,
+            "hooks": {"$prefix.sad": "a.B.match", "$prefix.ncc": "a.B.match"},
+            "by": {"$prefix.sad": "error", "$prefix.ncc": "$nccBy"}, "anyImageType": {"$prefix.ncc": true}}""")
+        hooks("error")
+        val lines = BenchmarkReport.renderHookTimes(dir).lines()
+        assertEquals(1, lines.count { it.startsWith("key,") }, lines.joinToString("\n"))
+        assertTrue(lines.contains("key,a.B.match,error"))
+        assertTrue(lines.contains("time,a.B.match,DisparityBlockMatch.sad,error=SAD type=U8,1,strict,5.0"))
+        assertTrue(lines.contains("time,a.B.match,DisparityBlockMatch.ncc,error=NCC type=*,1,strict,7.0"))
+        hooks("type")
+        assertThrows(IllegalArgumentException::class.java) { BenchmarkReport.renderHookTimes(dir) }
     }
 
     /// An implementation without metadata is left out, and a comment says so

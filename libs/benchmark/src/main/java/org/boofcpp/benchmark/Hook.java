@@ -16,4 +16,12 @@ public @interface Hook {
 
     /// Name of the hook field
     String field();
+
+    /// Parameters whose values, with the image type and threads, form the hook's key parameters, e.g. "error". Every
+    /// op of a hook names the same ones
+    String[] by() default {};
+
+    /// The op's times count for every image type, not only the one it ran, e.g. when BoofCV converts every type to
+    /// that one first
+    boolean anyImageType() default false;
 }

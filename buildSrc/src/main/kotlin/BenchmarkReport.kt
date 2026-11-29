@@ -170,18 +170,23 @@ object BenchmarkReport {
         else -> value.toString()
     }
 
-    /// The times of each hook in org.boofcpp.HookTimes' format: each implementation's metadata, then a line for each
-    /// result with the hook field its op uses. Implementations without metadata, and results saved without hook
-    /// fields, are left out, which comments at the top say
+    /// The times of each hook in org.boofcpp.HookTimes' format: each implementation's metadata, the key parameters of
+    /// each hook with them, then a line for each result with the hook field its op uses. The image type of an op with
+    /// anyImageType is `*`. Implementations without metadata, and results saved without hook fields, are left out,
+    /// which comments at the top say
     fun renderHookTimes( dir: File ): String {
         val saved = load(dir)
         val out = StringBuilder("# BoofCPP hook times of ${dir.name}, written by benchmarkReport. See " +
                 "org.boofcpp.HookTimes\n")
         val hooks = HashMap<String, String>()
+        val by = HashMap<String, String>()
+        val anyImageType = HashSet<String>()
         for ((impl, m) in saved.metadata) {
             if (m == null)
                 out.append("# $impl is left out since it has no metadata file\n")
             (m?.get("hooks") as? Map<*, *>)?.forEach { hooks[it.key.toString()] = it.value.toString() }
+            (m?.get("by") as? Map<*, *>)?.forEach { by[it.key.toString()] = it.value.toString() }
+            (m?.get("anyImageType") as? Map<*, *>)?.forEach { if (it.value == true) anyImageType += it.key.toString() }
         }
         val results = saved.results.filter { saved.metadata[it.impl] != null }
         val missing = results.count { "${it.benchmark}.${it.op}" !in hooks }
@@ -200,12 +205,24 @@ object BenchmarkReport {
                 if (value != null)
                     out.append("library,$impl,$key,${single(value.toString())}\n")
         }
+        // Every op of a hook has the same key parameters
+        val keys = sortedMapOf<String, String>()
+        for (name in results.map { "${it.benchmark}.${it.op}" }.distinct()) {
+            val hook = hooks[name] ?: continue
+            val own = by[name] ?: ""
+            require(keys.getOrPut(hook) { own } == own) { "The ops of $hook are by '${keys[hook]}' and '$own'" }
+        }
+        for ((hook, params) in keys)
+            if (params.isNotEmpty())
+                out.append("key,$hook,$params\n")
         for (r in results) {
             val name = "${r.benchmark}.${r.op}"
             val hook = hooks[name] ?: continue
             require(r.unit == "ms/op") { "$name is in ${r.unit}, not ms/op" }
-            val params = r.params.filterKeys { it != "threads" }.toSortedMap()
-                .entries.joinToString(" ") { "${it.key}=${it.value}" }
+            val own = r.params.filterKeys { it != "threads" }.toSortedMap()
+            if (name in anyImageType)
+                own["type"] = "*"
+            val params = own.entries.joinToString(" ") { "${it.key}=${it.value}" }
             val op = r.benchmark.substringAfterLast('.').removeSuffix("Benchmark") + "." + r.op
             val fields = listOf(hook, op, params, r.params["threads"] ?: "1", r.impl)
             require(fields.none { it.contains(',') || it.contains('\n') }) { "$name has a comma in $fields" }
