@@ -35,7 +35,7 @@ That just includes the Java library. For non-Android environments, you need to t
 by specifying an architecture in the classifier field, e.g.
 
 ```Gradle
-implementation group: 'org.boofcpp', name: "boofcpp-jni", version: '0.30', classifier: "linux-amd64"
+implementation group: 'org.boofcpp', name: "boofcpp-jni", version: '0.30', classifier: "linux-x86_64"
 ```
 
 For Android you don't need to specify the binary type but you do need to include the Android specific dependency:
@@ -59,7 +59,7 @@ it's at least 1.3x faster than the default library for the functions it has. Add
 after strict, which handles the functions fast doesn't have:
 
 ```Gradle
-implementation group: 'org.boofcpp', name: "boofcpp-fast", version: '0.30', classifier: "linux-amd64"
+implementation group: 'org.boofcpp', name: "boofcpp-fast", version: '0.30', classifier: "linux-x86_64"
 ```
 
 ```Java

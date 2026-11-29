@@ -10,7 +10,7 @@ val nativeBuild: File = rootProject.file(providers.gradleProperty("native_build_
 if (!nativeBuild.exists())
     throw GradleException("Native build directory $nativeBuild does not exist!")
 
-// Classifier of the native jar, e.g. linux-amd64
+// Classifier of the native jar, e.g. linux-x86_64
 val platform = platformName()
 
 println("  Platform:        ${System.getProperty("os.name")} ${System.getProperty("os.version")} ${System.getProperty("os.arch")}")
