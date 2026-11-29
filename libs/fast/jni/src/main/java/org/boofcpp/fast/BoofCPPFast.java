@@ -27,11 +27,13 @@ public class BoofCPPFast {
 
     /// Registers fast's hooks with BoofCV. It only has some functions, and some image types of those, so register the
     /// hooks for everything else first, e.g. with BoofCPPStrict.initialize(). Fast passes what it doesn't support to
-    /// the hook it replaced, or to BoofCV's Java code if there was none. Throws if its native library didn't load
+    /// the hook it replaced, or to BoofCV's Java code if there was none. Throws if its native library didn't load or
+    /// is from another commit, see NativeLoader.requireSameCommit
     @SuppressWarnings({"rawtypes", "unchecked"})
     public static void initialize() {
         if (!loaded)
             throw new RuntimeException("Fast's native library didn't load");
+        NativeLoader.checkCommit("fast", nativeBuildInfo());
         BOverrideBlurImageOps.mean = new NativeImageBlurOps(BOverrideBlurImageOps.mean);
     }
 }
