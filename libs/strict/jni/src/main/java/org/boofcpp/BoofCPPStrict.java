@@ -38,10 +38,10 @@ public class BoofCPPStrict {
     /// Compiler, build type, compiler flags and git SHA of the native library
     public static native String nativeBuildInfo();
 
-    /// Registers the strict hooks with BoofCV, replacing any registered for the same functions. Another variant, e.g.
-    /// fast, registered after it replaces only the hooks it has. BoofCV's `BOverrideManager.clear()` removes every hook,
-    /// so BoofCV uses its Java code again
+    /// Registers the strict hooks with BoofCV, replacing any registered for the same functions. Throws if the native
+    /// library is from another commit, see NativeLoader.requireSameCommit
     public static void initialize() {
+        NativeLoader.checkCommit("strict", nativeBuildInfo());
         BOverrideFactoryThresholdBinary.globalFixed = NativeGlobalFixed::new;
         BOverrideFactoryThresholdBinary.globalOtsu = NativeGlobalOtsu::new;
         BOverrideFactoryThresholdBinary.blockMinMax = NativeBlockMinMax::new;

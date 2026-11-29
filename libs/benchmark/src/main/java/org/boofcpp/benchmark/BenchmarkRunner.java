@@ -53,6 +53,7 @@ public class BenchmarkRunner {
             "                             replacing the saved ones. Only a run of every op without -Pquick",
             "  -Pprofile=<name>           Name of the saved results, e.g. the machine's. Default the platform, e.g.",
             "                             linux-x86_64",
+            "  -PrequireSameCommit=false  Runs even if a native library is from another git commit than the Java code",
             "  -Phelp                     Prints this",
             "Results are written to libs/benchmark/build/reports/benchmark. At the end it prints the total time");
 
@@ -66,6 +67,7 @@ public class BenchmarkRunner {
         String include = options.get("include");
         File save = options.containsKey("save") ? new File(options.get("save")) : null;
         boolean quick = Boolean.parseBoolean(options.getOrDefault("quick", "false"));
+        boolean requireSameCommit = Boolean.parseBoolean(options.getOrDefault("requireSameCommit", "true"));
         if (save != null && include != null)
             throw new IllegalArgumentException("Only a run of every op can be saved, so --save can't have --include");
         if (save != null && quick)
@@ -73,6 +75,16 @@ public class BenchmarkRunner {
         double progressMinutes = Double.parseDouble(options.getOrDefault("progress", "5"));
         List<Implementation> requested = requested(options.get("impl"));
         String[] threads = threads(options.get("threads"));
+        // Before any hooks are registered, which checks it too. The forks get it as a system property
+        System.setProperty(Implementation.REQUIRE_SAME_COMMIT, String.valueOf(requireSameCommit));
+        if (requireSameCommit) {
+            for (Implementation implementation : requested) {
+                if (implementation != Implementation.java && !buildInfo(implementation).contains("git " +
+                        BoofCPPVersion.GIT_SHA))
+                    throw new IllegalStateException(implementation + "'s native library was built from another " +
+                            "commit than the Java code. Rebuild it with CMake, or run with -PrequireSameCommit=false");
+            }
+        }
 
         OutputFormat format = OutputFormatFactory.createFormatInstance(System.out, VerboseMode.NORMAL);
         List<BenchmarkListEntry> entries = new ArrayList<>(BenchmarkList.defaultList()
@@ -98,12 +110,11 @@ public class BenchmarkRunner {
         for (Implementation implementation : requested) {
             if (implementation == Implementation.java)
                 continue;
-            String build = implementation == Implementation.strict ? BoofCPPStrict.nativeBuildInfo() :
-                    BoofCPPFast.nativeBuildInfo();
+            String build = buildInfo(implementation);
             System.out.println("# " + implementation + " native: " + build);
             if (!build.contains("git " + BoofCPPVersion.GIT_SHA))
                 System.out.println("# WARNING: " + implementation + "'s native library was built from another commit " +
-                        "than the Java code. Rebuild it with CMake");
+                        "than the Java code");
         }
         System.out.println("# BoofCV " + BoofVersion.VERSION + " " + BoofVersion.GIT_SHA +
                 (BoofVersion.DIRTY != 0 ? " (dirty)" : ""));
@@ -122,6 +133,7 @@ public class BenchmarkRunner {
                 continue;
             var jmh = new OptionsBuilder()
                     .include("^" + Pattern.quote(name) + "$")
+                    .jvmArgsAppend("-D" + Implementation.REQUIRE_SAME_COMMIT + "=" + requireSameCommit)
                     .param("impl", implementations.toArray(new String[0]))
                     .param("threads", threads);
             if (quick)
@@ -158,6 +170,12 @@ public class BenchmarkRunner {
 
     private static void copy( File file, File directory ) throws IOException {
         Files.copy(file.toPath(), new File(directory, file.getName()).toPath(), StandardCopyOption.REPLACE_EXISTING);
+    }
+
+    /// The native library's build info of a native implementation
+    static String buildInfo( Implementation implementation ) {
+        return implementation == Implementation.strict ? BoofCPPStrict.nativeBuildInfo() :
+                BoofCPPFast.nativeBuildInfo();
     }
 
     /// Number of combinations of the op's parameters other than impl and threads

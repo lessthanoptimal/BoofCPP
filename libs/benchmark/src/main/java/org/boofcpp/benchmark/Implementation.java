@@ -2,6 +2,7 @@ package org.boofcpp.benchmark;
 
 import boofcv.override.BOverrideManager;
 import org.boofcpp.BoofCPPStrict;
+import org.boofcpp.NativeLoader;
 import org.boofcpp.fast.BoofCPPFast;
 
 import java.util.ArrayList;
@@ -23,8 +24,12 @@ public enum Implementation {
         this.base = base;
     }
 
+    /// System property that BenchmarkRunner sets in the JMH forks to NativeLoader.requireSameCommit's value
+    public static final String REQUIRE_SAME_COMMIT = "boofcpp.requireSameCommit";
+
     /// Registers the hooks this implementation runs with, its base's then its own, after removing every registered hook
     public void register() {
+        NativeLoader.requireSameCommit = Boolean.parseBoolean(System.getProperty(REQUIRE_SAME_COMMIT, "true"));
         BOverrideManager.clear();
         for (Implementation i : chain())
             i.registerOwn();

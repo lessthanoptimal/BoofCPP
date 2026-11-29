@@ -53,6 +53,8 @@ BoofCPPStrict.initialize()
 
 Now all functions which BoofCPP supports will be overrided. This will also override any previously loaded overrides.
 Initialize must be called before any image processing is done. `BOverrideManager.clear()` removes them again.
+It throws if the native library was built from another git commit than the Java code, e.g. a native build that wasn't
+redone after a pull. Set `NativeLoader.requireSameCommit = false` before it to use them anyway.
 
 The `fast` library is optional. Its results are within floating point tolerance of BoofCV instead of identical, and
 it's at least 1.3x faster than the default library for the functions it has. Add it as a dependency and register it
