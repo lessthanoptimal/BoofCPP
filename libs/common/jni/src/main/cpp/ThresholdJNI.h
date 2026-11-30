@@ -6,9 +6,10 @@
 #include "boofcv/concurrency.h"
 #include "JNIBoofCPP.h"
 
-/// Thresholds input into output with process(filter, input, output)
-template<template<class> class Filter, class E, class Process>
-void threshold_images( Filter<E>* filter, JNIEnv* env, jobject jinput, jobject joutput, Process process ) {
+/// Thresholds input into output with process(filter, input, output), where the input has the filter's pixel type
+template<class Filter, class Process>
+void threshold_images( Filter* filter, JNIEnv* env, jobject jinput, jobject joutput, Process process ) {
+    using E = typename Filter::pixel_type;
     ImageAndInfo<boofcv::Gray<E>, JImageInfo> input = wrapCriticalGray<E>(env, jinput);
     ImageAndInfo<boofcv::Gray<boofcv::U8>, JImageInfo> output = wrapCriticalGray<boofcv::U8>(env, joutput);
     CriticalArray input_data(env, input.info.jdata, JNI_ABORT);
@@ -17,6 +18,14 @@ void threshold_images( Filter<E>* filter, JNIEnv* env, jobject jinput, jobject j
     output.image.data = (boofcv::U8*)output_data.data;
     process(*filter, input.image, output.image);
 }
+
+/// A filter class for a single pixel type as a template of the pixel type, for the functions below, e.g.
+/// OnePixelType<ThresholdNick>::type
+template<class Filter>
+struct OnePixelType {
+    template<class T>
+    using type = Filter;
+};
 
 /// Pixel types of the threshold filters that only support U8 and F32
 using ThresholdTypes = GrayTypeList<boofcv::U8, boofcv::F32>;
@@ -46,7 +55,7 @@ template<template<class> class Filter, class Types = ThresholdTypes, class Proce
 void threshold_process( JNIEnv* env, jobject obj, jobject jinput, jobject joutput, Process process ) {
     jni_call(env, [&] {
         with_threshold_filter<Filter, Types>(env, obj, [&]( auto* filter ) {
-            threshold_images<Filter>(filter, env, jinput, joutput, process);
+            threshold_images(filter, env, jinput, joutput, process);
         });
     });
 }
