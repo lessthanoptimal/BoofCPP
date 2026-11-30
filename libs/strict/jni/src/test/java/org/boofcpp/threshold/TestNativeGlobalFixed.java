@@ -1,6 +1,5 @@
 package org.boofcpp.threshold;
 
-import boofcv.struct.image.GrayF32;
 import boofcv.struct.image.GrayU8;
 import org.boofcpp.BoofCPPStrict;
 import org.boofcpp.testing.NativeGlobalFixedChecks;
@@ -18,7 +17,7 @@ public class TestNativeGlobalFixed extends NativeGlobalFixedChecks {
     }
 
     public TestNativeGlobalFixed() {
-        super(NativeGlobalFixed::new, GrayU8.class, GrayF32.class);
+        super(NativeGlobalFixed::new, NativeThresholdBase.GLOBAL_TYPES);
     }
 
     /// Runs the _MT code with more than one thread

@@ -21,6 +21,12 @@ namespace boofcv {
             return ThresholdOps::computeOtsu<T, ImageStatistics_MT>(input, min_value, max_value, otsu2);
         }
 
+        /// ThresholdOps::computeEntropy() with the histogram from ImageStatistics_MT
+        template<class T>
+        static uint32_t computeEntropy( const Gray<T>& input, double min_value, double max_value ) {
+            return ThresholdOps::computeEntropy<T, ImageStatistics_MT>(input, min_value, max_value);
+        }
+
         /// ThresholdOps::threshold()
         template<class T, class TH = T>
         static void threshold( const Gray<T>& input, TH threshold, bool down, Gray<U8>& output ) {

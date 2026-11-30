@@ -18,27 +18,57 @@ void threshold_images( Filter<E>* filter, JNIEnv* env, jobject jinput, jobject j
     process(*filter, input.image, output.image);
 }
 
-/// Thresholds a U8 or F32 input image into a U8 binary image, using the native filter of a Java NativeThresholdBase.
-/// Filter<E> is the filter's class for pixel type E, and process(filter, input, output) applies it. C++ exceptions
-/// become Java exceptions
-template<template<class> class Filter, class Process>
+/// Pixel types of the threshold filters that only support U8 and F32
+using ThresholdTypes = GrayTypeList<boofcv::U8, boofcv::F32>;
+
+/// Pixel types of BoofCV's global thresholds, those GThresholdImageOps.threshold() supports
+using GlobalThresholdTypes = GrayTypeList<boofcv::U8, boofcv::U16, boofcv::S16, boofcv::S32, boofcv::F32,
+        boofcv::F64>;
+
+/// Thresholds an input image of one of 'Types' into a U8 binary image, using the native filter of a Java
+/// NativeThresholdBase. Filter<E> is the filter's class for pixel type E, and process(filter, input, output) applies
+/// it. C++ exceptions become Java exceptions
+template<template<class> class Filter, class Types = ThresholdTypes, class Process>
 void threshold_process( JNIEnv* env, jobject obj, jobject jinput, jobject joutput, Process process ) {
     jni_call(env, [&] {
         const NativeBaseFields& fields = NativeBaseFields::get(env);
-        jboolean isInteger = env->GetBooleanField(obj, fields.isInteger);
         jlong nativePtr = env->GetLongField(obj, fields.nativePtr);
-        if (isInteger)
-            threshold_images<Filter, boofcv::U8>((Filter<boofcv::U8>*)nativePtr, env, jinput, joutput, process);
-        else
-            threshold_images<Filter, boofcv::F32>((Filter<boofcv::F32>*)nativePtr, env, jinput, joutput, process);
+        with_gray_type(Types{}, env->GetIntField(obj, fields.grayType), [&]( auto* tag ) {
+            using E = std::remove_pointer_t<decltype(tag)>;
+            threshold_images<Filter, E>((Filter<E>*)nativePtr, env, jinput, joutput, process);
+        });
+    });
+}
+
+/// Creates the native filter Filter<E>(args...) of a Java NativeThresholdBase, for its input's pixel type E
+template<template<class> class Filter, class Types, class... Args>
+void threshold_create( JNIEnv* env, jobject obj, Args... args ) {
+    jni_call(env, [&] {
+        const NativeBaseFields& fields = NativeBaseFields::get(env);
+        with_gray_type(Types{}, env->GetIntField(obj, fields.grayType), [&]( auto* tag ) {
+            using E = std::remove_pointer_t<decltype(tag)>;
+            env->SetLongField(obj, fields.nativePtr, (jlong)new Filter<E>(args...));
+        });
+    });
+}
+
+/// Deletes the native filter that threshold_create() made
+template<template<class> class Filter, class Types>
+void threshold_destroy( JNIEnv* env, jobject obj ) {
+    jni_call(env, [&] {
+        const NativeBaseFields& fields = NativeBaseFields::get(env);
+        jlong nativePtr = env->GetLongField(obj, fields.nativePtr);
+        with_gray_type(Types{}, env->GetIntField(obj, fields.grayType), [&]( auto* tag ) {
+            delete (Filter<std::remove_pointer_t<decltype(tag)>>*)nativePtr;
+        });
     });
 }
 
 /// threshold_process() with Filter's process_with<Concurrent>() when BoofConcurrency::max_threads() > 1, otherwise
 /// its single threaded process()
-template<template<class> class Filter, class Concurrent>
+template<template<class> class Filter, class Concurrent, class Types = ThresholdTypes>
 void threshold_process_with( JNIEnv* env, jobject obj, jobject jinput, jobject joutput ) {
-    threshold_process<Filter>(env, obj, jinput, joutput, []( auto& filter, const auto& input, auto& output ) {
+    threshold_process<Filter, Types>(env, obj, jinput, joutput, []( auto& filter, const auto& input, auto& output ) {
         if (boofcv::BoofConcurrency::max_threads() > 1)
             filter.template process_with<Concurrent>(input, output);
         else

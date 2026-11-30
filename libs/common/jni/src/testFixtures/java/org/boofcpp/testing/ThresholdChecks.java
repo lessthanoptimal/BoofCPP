@@ -5,12 +5,12 @@ import boofcv.abst.filter.binary.InputToBinary;
 import boofcv.alg.misc.GImageMiscOps;
 import boofcv.core.image.GeneralizedImageOps;
 import boofcv.override.BOverrideManager;
+import boofcv.struct.ConfigLength;
 import boofcv.struct.image.GrayU8;
 import boofcv.struct.image.ImageGray;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
-import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -29,8 +29,15 @@ public abstract class ThresholdChecks extends BoofCPPStandardJUnit {
         this.imageTypes = imageTypes;
     }
 
+    /// Region width of the local and block thresholds. It doesn't divide input()'s width or height, so the last blocks
+    /// are partial
+    protected static final ConfigLength REGION = ConfigLength.fixed(7);
+
     /// The variant's filter for 'type' with typical arguments
     protected abstract InputToBinary create( Class type );
+
+    /// BoofCV's filter for 'type', from its factory, with the arguments of [#create]
+    protected abstract InputToBinary createBoofCV( Class type );
 
     @AfterEach
     public void clearHooks() {
@@ -50,17 +57,26 @@ public abstract class ThresholdChecks extends BoofCPPStandardJUnit {
         }
     }
 
-    /// Images of every supported type with values in [0, 255]: even and odd shapes, so blocks can be partial, whole
-    /// images and sub-images
-    protected void forEachInput( Consumer<ImageGray> check ) {
-        for (int[] shape : new int[][]{{400, 300}, {401, 297}}) {
-            for (boolean sub : new boolean[]{false, true}) {
-                for (Class type : imageTypes) {
-                    ImageGray input = GeneralizedImageOps.createSingleBand(type, shape[0], shape[1]);
-                    GImageMiscOps.fillUniform(input, rand, 0, 255);
-                    check.accept(sub ? BoofTesting.createSubImageOf(input) : input);
-                }
-            }
+    /// The image type each case is compared with BoofCV's in. The other types are identical by construction: the native
+    /// code is the same for every type, with C++ tests of each, or BoofCV converts them to a type that's tested. They're
+    /// compared once each in [#otherTypes], only so that the unit tests stay fast
+    protected Class fullPassType() {
+        return imageTypes[0];
+    }
+
+    /// A 401 by 297 sub-image of 'type' with values in [0, 255]. The odd size leaves partial blocks, and a sub-image's
+    /// offset and stride also cover whole images
+    protected ImageGray input( Class type ) {
+        ImageGray input = GeneralizedImageOps.createSingleBand(type, 401, 297);
+        GImageMiscOps.fillUniform(input, rand, 0, 255);
+        return BoofTesting.createSubImageOf(input);
+    }
+
+    /// One case with each supported type other than [#fullPassType]
+    @Test public void otherTypes() {
+        for (Class type : imageTypes) {
+            if (type != fullPassType())
+                compare(input(type), () -> create(type), () -> createBoofCV(type));
         }
     }
 

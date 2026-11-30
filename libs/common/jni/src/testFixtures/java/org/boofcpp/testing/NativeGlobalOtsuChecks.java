@@ -18,7 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 /// Checks of a variant's global Otsu threshold, shared by every variant. A variant's test class extends this and passes
 /// its hook and the image types it supports
 @SuppressWarnings({"rawtypes", "unchecked"})
-public abstract class NativeGlobalOtsuChecks extends ThresholdChecks {
+public abstract class NativeGlobalOtsuChecks extends GlobalHistogramChecks {
     private final BOverrideFactoryThresholdBinary.GlobalOtsu hook;
 
     protected NativeGlobalOtsuChecks( BOverrideFactoryThresholdBinary.GlobalOtsu hook, Class... imageTypes ) {
@@ -26,48 +26,35 @@ public abstract class NativeGlobalOtsuChecks extends ThresholdChecks {
         this.hook = hook;
     }
 
-    @Override protected InputToBinary create( Class type ) {
-        return hook.handle(0, 255, 1.0, true, type);
+    @Override protected InputToBinary create( int minValue, int maxValue, double scale, boolean down, Class type ) {
+        return hook.handle(minValue, maxValue, scale, down, type);
     }
 
-    /// Pixel ranges which start at 0 and which shift the histogram, and scales that move the threshold below 0 and
-    /// above 255
-    @Test public void compareToBoofCV() {
-        for (Class type : imageTypes) {
-            ImageGray input = GeneralizedImageOps.createSingleBand(type, 100, 90);
-            for (double[] range : new double[][]{{0, 255}, {20, 200}}) {
-                GImageMiscOps.fillUniform(input, rand, range[0], range[1]);
-                for (double scale : new double[]{1.0, 0.0, 0.5, 0.95, 1.15, 3.0}) {
-                    for (boolean down : new boolean[]{true, false}) {
-                        compare(input, () -> hook.handle(range[0], range[1], scale, down, type),
-                                () -> FactoryThresholdBinary.globalOtsu(range[0], range[1], scale, down, type));
-                    }
-                }
-            }
-        }
+    @Override
+    protected InputToBinary createBoofCV( int minValue, int maxValue, double scale, boolean down, Class type ) {
+        return FactoryThresholdBinary.globalOtsu(minValue, maxValue, scale, down, type);
     }
 
     /// Bounds outside the pixel type's range and fractional bounds. BoofCV truncates them for the histogram and adds
     /// minValue back to the threshold
     @Test public void boundsBeyondPixels() {
-        for (Class type : imageTypes) {
-            ImageGray input = GeneralizedImageOps.createSingleBand(type, 60, 50);
-            GImageMiscOps.fillUniform(input, rand, 20, 200);
-            for (double[] range : new double[][]{{0, 300}, {-10, 255}, {0.5, 255.7}, {-3.25, 270.5}, {19.9, 201.2}}) {
-                for (boolean down : new boolean[]{true, false}) {
-                    compare(input, () -> hook.handle(range[0], range[1], 1.0, down, type),
-                            () -> FactoryThresholdBinary.globalOtsu(range[0], range[1], 1.0, down, type));
-                }
+        Class type = fullPassType();
+        ImageGray input = GeneralizedImageOps.createSingleBand(type, 60, 50);
+        GImageMiscOps.fillUniform(input, rand, 20, 200);
+        for (double[] range : new double[][]{{0, 300}, {-10, 255}, {0.5, 255.7}, {-3.25, 270.5}, {19.9, 201.2}}) {
+            for (boolean down : new boolean[]{true, false}) {
+                compare(input, () -> hook.handle(range[0], range[1], 1.0, down, type),
+                        () -> FactoryThresholdBinary.globalOtsu(range[0], range[1], 1.0, down, type));
             }
-            // (int)(1 + 200.2 - 20.9) = 180 bins from 20, so a pixel of 200 has no bin
-            if (type == GrayU8.class) {
-                ((GrayU8)input).set(0, 0, 200);
-                GrayU8 output = new GrayU8(input.width, input.height);
-                assertThrows(RuntimeException.class, () -> new GlobalBinaryFilter.Otsu(20.9, 200.2, 1.0, true,
-                        ImageType.single(type)).process(input, output));
-                assertThrows(RuntimeException.class,
-                        () -> hook.handle(20.9, 200.2, 1.0, true, type).process(input, output));
-            }
+        }
+        // (int)(1 + 200.2 - 20.9) = 180 bins from 20, so a pixel of 200 has no bin
+        if (type == GrayU8.class) {
+            ((GrayU8)input).set(0, 0, 200);
+            GrayU8 output = new GrayU8(input.width, input.height);
+            assertThrows(RuntimeException.class, () -> new GlobalBinaryFilter.Otsu(20.9, 200.2, 1.0, true,
+                    ImageType.single(type)).process(input, output));
+            assertThrows(RuntimeException.class,
+                    () -> hook.handle(20.9, 200.2, 1.0, true, type).process(input, output));
         }
     }
 

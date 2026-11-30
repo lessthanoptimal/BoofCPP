@@ -191,6 +191,33 @@ TEST_F(ImageStatisticsTest, histogram_unsigned_min_outside_type) {
     check_histogram_unsigned_min_outside_type<U16>();
 }
 
+/// Signed pixels and a negative minValue. Pixels without a bin throw, including the type's extremes, and a minValue at
+/// the type's minimum counts it in bin 0
+template<class T>
+void check_histogram_signed() {
+    Gray<T> image(5,6);
+    ImageMiscOps::fill(image,(T)-2);
+    image.at(1,1) = 3;
+    GrowArray<uint32_t> histogram(8);
+    ImageStatistics::histogram(image,-4,histogram);
+    ASSERT_EQ(29u,histogram[2]);
+    ASSERT_EQ(1u,histogram[7]);
+
+    for( T value : {(T)-5, (T)4, std::numeric_limits<T>::min(), std::numeric_limits<T>::max()} ) {
+        image.at(3,2) = value;
+        ASSERT_THROW(ImageStatistics::histogram(image,-4,histogram), std::out_of_range);
+    }
+
+    ImageMiscOps::fill(image,std::numeric_limits<T>::min());
+    ImageStatistics::histogram(image,(int32_t)std::numeric_limits<T>::min(),histogram);
+    ASSERT_EQ(30u,histogram[0]);
+}
+
+TEST_F(ImageStatisticsTest, histogram_signed) {
+    check_histogram_signed<S16>();
+    check_histogram_signed<S32>();
+}
+
 TEST_F(ImageStatisticsTest, histogram_U8_outside) {
     check_histogram_unsigned_outside<U8>();
 }

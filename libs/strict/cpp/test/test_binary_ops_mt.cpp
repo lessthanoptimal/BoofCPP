@@ -40,6 +40,7 @@ protected:
             check_identical(expected, found, name + " localMean " + to_string(region));
         }
         EXPECT_EQ(ThresholdOps::computeOtsu(input, 5, 210), ThresholdOps_MT::computeOtsu(input, 5, 210)) << name;
+        EXPECT_EQ(ThresholdOps::computeEntropy(input, 5, 210), ThresholdOps_MT::computeEntropy(input, 5, 210)) << name;
     }
 
     template<class E>

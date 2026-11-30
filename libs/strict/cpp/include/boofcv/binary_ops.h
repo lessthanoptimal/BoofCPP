@@ -154,6 +154,30 @@ namespace boofcv
         /// @tparam Statistics Computes the histogram, ImageStatistics or ImageStatistics_MT
         template<class T, class Statistics = ImageStatistics>
         static uint32_t computeOtsu( const Gray<T>& input , double min_value , double max_value , bool otsu2=false ) {
+            GrowArray<uint32_t> histogram = histogram_of<T, Statistics>(input, min_value, max_value);
+
+            // this should configure so that all the really fancy stuff has been turned off
+            ComputeOtsu otsu(otsu2,0,true,1.0);
+            otsu.compute(histogram, input.total_pixels());
+            return (uint32_t)otsu.threshold;
+        }
+
+        /// Threshold which maximizes the entropy of the foreground and background. BoofCV's
+        /// GThresholdImageOps.computeEntropy(), with the histogram of computeOtsu()
+        /// @return Selected threshold, as a histogram index
+        template<class T, class Statistics = ImageStatistics>
+        static uint32_t computeEntropy( const Gray<T>& input, double min_value, double max_value ) {
+            return computeEntropy(histogram_of<T, Statistics>(input, min_value, max_value), input.total_pixels());
+        }
+
+        /// BoofCV's GThresholdImageOps.computeEntropy(histogram, length, totalPixels). Only non-empty bins are visited:
+        /// an empty bin's entropy equals that of the non-empty bin before it, so it's never a new maximum
+        static uint32_t computeEntropy( const GrowArray<uint32_t>& histogram, uint32_t total_pixels );
+
+        /// Histogram of computeOtsu() and computeEntropy(): (int)(1 + max_value - min_value) bins, starting at
+        /// (int)min_value for integer images or (float)min_value for F32. Throws if the bounds can't be an int
+        template<class T, class Statistics = ImageStatistics>
+        static GrowArray<uint32_t> histogram_of( const Gray<T>& input, double min_value, double max_value ) {
             // The histogram needs 1 to INT32_MAX bins. C++'s casts of other values would be undefined
             const double range = std::trunc(1 + max_value - min_value);
             if (!(range >= 1 && range <= std::numeric_limits<int32_t>::max()))
@@ -168,11 +192,7 @@ namespace boofcv
             } else {
                 Statistics::histogram(input,(T)min_value,histogram);
             }
-
-            // this should configure so that all the really fancy stuff has been turned off
-            ComputeOtsu otsu(otsu2,0,true,1.0);
-            otsu.compute(histogram, input.total_pixels());
-            return (uint32_t)otsu.threshold;
+            return histogram;
         }
 
         /**
@@ -215,22 +235,24 @@ namespace boofcv
 
         /**
          * Applies a global threshold specified as a double, the same way BoofCV's GThresholdImageOps.threshold() does.
-         * Integer images: threshold is cast to int. Values outside of the pixel range are handled without wrapping,
-         * while the inner loop stays in the image's data type so it can be vectorized.
-         * Floating point images: threshold is cast to float.
+         * Integer images: threshold is cast to int as Java does, see java_int(). Values outside of the pixel range are
+         * handled without wrapping, while the inner loop stays in the image's data type so it can be vectorized.
+         * F32: threshold is cast to float. F64: it's used as it is.
          *
          * @tparam Ops Its threshold() and reshape_then_fill() are used, ThresholdOps or ThresholdOps_MT
          */
         template<class T, class Ops = ThresholdOps>
         static void threshold_double( const Gray<T>& input, double threshold_d, bool down, Gray<U8>& output ) {
             if constexpr (std::is_integral_v<T>) {
-                const auto threshold = static_cast<int64_t>(threshold_d);
-                if (threshold < std::numeric_limits<T>::min())
+                const int64_t threshold = java_int(threshold_d);
+                if (threshold < static_cast<int64_t>(std::numeric_limits<T>::min()))
                     Ops::reshape_then_fill(input, static_cast<U8>(down ? 0 : 1), output);
-                else if (threshold >= std::numeric_limits<T>::max())
+                else if (threshold >= static_cast<int64_t>(std::numeric_limits<T>::max()))
                     Ops::reshape_then_fill(input, static_cast<U8>(down ? 1 : 0), output);
                 else
                     Ops::threshold(input, static_cast<T>(threshold), down, output);
+            } else if constexpr (std::is_same_v<T, F64>) {
+                Ops::threshold(input, threshold_d, down, output);
             } else {
                 Ops::threshold(input, static_cast<float>(threshold_d), down, output);
             }
@@ -365,18 +387,20 @@ namespace boofcv
         }
     };
 
-    template<class T>
-    class GlobalOtsuBinaryFilter : public InputToBinary<Gray<T>>
+    /// Global threshold from the image's histogram, BoofCV's GlobalBinaryFilter. Method::compute<Ops>(input,
+    /// min_value, max_value) selects the threshold as a histogram index, see GlobalOtsu and GlobalEntropy
+    template<class T, class Method>
+    class GlobalBinaryFilter : public InputToBinary<Gray<T>>
     {
     public:
-        // Bounds of the pixel values. See ThresholdOps::computeOtsu()
+        // Bounds of the pixel values. See ThresholdOps::histogram_of()
         double min_value;
         double max_value;
         bool down;
         // Scales the threshold
         double scale;
 
-        GlobalOtsuBinaryFilter( double min_value , double max_value, bool down, double scale = 1.0 ) :
+        GlobalBinaryFilter( double min_value , double max_value, bool down, double scale = 1.0 ) :
                 min_value(min_value), max_value(max_value) , down(down), scale(scale)
         {  }
 
@@ -387,14 +411,34 @@ namespace boofcv
         /// process() with the functions of Ops, ThresholdOps or ThresholdOps_MT
         template<class Ops>
         void process_with( const Gray<T>& input, Gray<U8>& output ) {
-            // BoofCV's GlobalBinaryFilter.process()
             double adjusted_scale = down ? scale : (scale <= 0.0 ? 0.0 : 1.0/scale);
-            // computeOtsu() returns a histogram index
-            double otsu = Ops::computeOtsu(input,min_value,max_value,false) + min_value;
-            double threshold = otsu*adjusted_scale;
+            double selected = Method::template compute<Ops>(input, min_value, max_value) + min_value;
+            double threshold = selected*adjusted_scale;
             Ops::threshold_double(input,threshold,down,output);
         }
     };
+
+    /// Otsu's threshold, for GlobalBinaryFilter
+    struct GlobalOtsu {
+        template<class Ops, class T>
+        static uint32_t compute( const Gray<T>& input, double min_value, double max_value ) {
+            return Ops::computeOtsu(input, min_value, max_value, false);
+        }
+    };
+
+    /// The maximum entropy threshold, for GlobalBinaryFilter
+    struct GlobalEntropy {
+        template<class Ops, class T>
+        static uint32_t compute( const Gray<T>& input, double min_value, double max_value ) {
+            return Ops::computeEntropy(input, min_value, max_value);
+        }
+    };
+
+    template<class T>
+    using GlobalOtsuBinaryFilter = GlobalBinaryFilter<T, GlobalOtsu>;
+
+    template<class T>
+    using GlobalEntropyBinaryFilter = GlobalBinaryFilter<T, GlobalEntropy>;
 
     template<class T>
     class LocalMeanBinaryFilter : public InputToBinary<Gray<T>>

@@ -36,5 +36,7 @@ protected:
 };
 
 TEST_F(ImageStatistics_MTTest, histogram_U8) { check_all<U8>((U8)20, (U8)200, (int32_t)10, 200u); }
+TEST_F(ImageStatistics_MTTest, histogram_S16) { check_all<S16>((S16)-100, (S16)120, (int32_t)-110, 240u); }
+TEST_F(ImageStatistics_MTTest, histogram_S32) { check_all<S32>((S32)-100, (S32)120, (int32_t)-110, 240u); }
 TEST_F(ImageStatistics_MTTest, histogram_F32) { check_all<F32>(5.0f, 120.5f, 4.5f, 117u); }
 

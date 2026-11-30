@@ -1,51 +1,69 @@
 package org.boofcpp.benchmark.threshold;
 
 import boofcv.abst.filter.binary.InputToBinary;
-import boofcv.core.image.ConvertImage;
 import boofcv.factory.filter.binary.BOverrideFactoryThresholdBinary;
 import boofcv.factory.filter.binary.FactoryThresholdBinary;
-import boofcv.io.image.ConvertBufferedImage;
 import boofcv.struct.ConfigLength;
-import boofcv.struct.image.GrayF32;
 import boofcv.struct.image.GrayU8;
 import boofcv.struct.image.ImageGray;
 import org.boofcpp.benchmark.Hook;
+import org.boofcpp.benchmark.Images;
 import org.boofcpp.benchmark.ImplementationBenchmark;
-import org.boofcpp.testing.BenchmarkUtils;
 import org.openjdk.jmh.annotations.*;
 import org.openjdk.jmh.infra.BenchmarkParams;
 
-/// Global and local thresholds created by BoofCV's FactoryThresholdBinary
-@State(Scope.Benchmark)
+/// Thresholds created by BoofCV's FactoryThresholdBinary. Each op has the image types its op's state lists, those
+/// BoofCV supports
 @SuppressWarnings({"rawtypes", "unchecked"})
 public class ThresholdingBenchmark extends ImplementationBenchmark {
-    @Param({"U8", "F32"})
-    public String type;
-
     boolean down = true;
     double scale = 0.95;
     ConfigLength regionWidth = ConfigLength.fixed(40);
     boolean localBlocks = false;
 
-    ImageGray input;
-    GrayU8 output;
-    InputToBinary filter;
+    /// Input image and the op's filter for it
+    public abstract static class Thresholding {
+        ImageGray input;
+        GrayU8 output;
+        InputToBinary filter;
 
-    @Setup public void setup( BenchmarkParams params ) {
-        String op = setupImplementation(params);
-        Class imageType = type.equals("U8") ? GrayU8.class : GrayF32.class;
-        filter = checked(create(op, imageType));
+        void create( ThresholdingBenchmark benchmark, BenchmarkParams params, String type ) {
+            String op = benchmark.setupImplementation(params);
+            input = Images.testImage(type);
+            filter = benchmark.checked(benchmark.create(op, input.getClass()));
+            output = new GrayU8(input.width, input.height);
+        }
 
-        GrayU8 gray = ConvertBufferedImage.convertFrom(BenchmarkUtils.loadImage(BenchmarkUtils.TEST_IMAGE),
-                (GrayU8)null);
-        input = imageType == GrayU8.class ? gray : ConvertImage.convert(gray, (GrayF32)null);
-        output = new GrayU8(input.width, input.height);
+        void process() { filter.process(input, output); }
+    }
+
+    /// Types of the global thresholds
+    @State(Scope.Benchmark)
+    public static class Global extends Thresholding {
+        @Param({"U8", "U16", "S16", "S32", "F32", "F64"})
+        public String type;
+
+        @Setup public void setup( ThresholdingBenchmark benchmark, BenchmarkParams params ) {
+            create(benchmark, params, type);
+        }
+    }
+
+    /// Types of the local and block thresholds
+    @State(Scope.Benchmark)
+    public static class Block extends Thresholding {
+        @Param({"U8", "F32"})
+        public String type;
+
+        @Setup public void setup( ThresholdingBenchmark benchmark, BenchmarkParams params ) {
+            create(benchmark, params, type);
+        }
     }
 
     InputToBinary create( String op, Class imageType ) {
         switch (op) {
             case "global_fixed": return FactoryThresholdBinary.globalFixed(125, down, imageType);
             case "global_otsu": return FactoryThresholdBinary.globalOtsu(0, 255, 1.0, down, imageType);
+            case "global_entropy": return FactoryThresholdBinary.globalEntropy(0, 255, 1.0, down, imageType);
             case "local_mean": return FactoryThresholdBinary.localMean(regionWidth, scale, down, imageType);
             case "block_min_max":
                 return FactoryThresholdBinary.blockMinMax(regionWidth, scale, down, localBlocks, 1, imageType);
@@ -57,20 +75,23 @@ public class ThresholdingBenchmark extends ImplementationBenchmark {
     }
 
     @Benchmark @Hook(type = BOverrideFactoryThresholdBinary.class, field = "globalFixed")
-    public void global_fixed() { filter.process(input, output); }
+    public void global_fixed( Global t ) { t.process(); }
 
     @Benchmark @Hook(type = BOverrideFactoryThresholdBinary.class, field = "globalOtsu")
-    public void global_otsu() { filter.process(input, output); }
+    public void global_otsu( Global t ) { t.process(); }
+
+    @Benchmark @Hook(type = BOverrideFactoryThresholdBinary.class, field = "globalEntropy")
+    public void global_entropy( Global t ) { t.process(); }
 
     @Benchmark @Hook(type = BOverrideFactoryThresholdBinary.class, field = "localMean")
-    public void local_mean() { filter.process(input, output); }
+    public void local_mean( Block t ) { t.process(); }
 
     @Benchmark @Hook(type = BOverrideFactoryThresholdBinary.class, field = "blockMinMax")
-    public void block_min_max() { filter.process(input, output); }
+    public void block_min_max( Block t ) { t.process(); }
 
     @Benchmark @Hook(type = BOverrideFactoryThresholdBinary.class, field = "blockMean")
-    public void block_mean() { filter.process(input, output); }
+    public void block_mean( Block t ) { t.process(); }
 
     @Benchmark @Hook(type = BOverrideFactoryThresholdBinary.class, field = "blockOtsu")
-    public void block_otsu() { filter.process(input, output); }
+    public void block_otsu( Block t ) { t.process(); }
 }
