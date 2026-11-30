@@ -49,6 +49,8 @@ if (test)
     list(APPEND TestList test_stereo_disparity_mt)
     list(APPEND TestList test_threshold_block_filters)
     list(APPEND TestList test_threshold_block_filters_mt)
+    list(APPEND TestList test_threshold_niblack)
+    list(APPEND TestList test_threshold_niblack_mt)
 
     FOREACH(FILENAME ${TestList})
         add_executable(${FILENAME} test/${FILENAME}.cpp)

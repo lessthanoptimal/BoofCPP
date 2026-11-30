@@ -12,8 +12,8 @@ import org.boofcpp.benchmark.ImplementationBenchmark;
 import org.openjdk.jmh.annotations.*;
 import org.openjdk.jmh.infra.BenchmarkParams;
 
-/// Thresholds created by BoofCV's FactoryThresholdBinary. Each op has the image types its op's state lists, those
-/// BoofCV supports
+/// Thresholds created by BoofCV's FactoryThresholdBinary. Each op takes the image types of its state: those BoofCV
+/// supports, or only the type BoofCV converts the others to
 @SuppressWarnings({"rawtypes", "unchecked"})
 public class ThresholdingBenchmark extends ImplementationBenchmark {
     boolean down = true;
@@ -81,6 +81,18 @@ public class ThresholdingBenchmark extends ImplementationBenchmark {
         }
     }
 
+    /// Only F32, for thresholds that BoofCV converts every other image type to F32 for first, which takes a negligible
+    /// part of the time. Their ops have [Hook#anyImageType]
+    @State(Scope.Benchmark)
+    public static class ConvertedToF32 extends Thresholding {
+        @Param({"F32"})
+        public String type;
+
+        @Setup public void setup( ThresholdingBenchmark benchmark, BenchmarkParams params ) {
+            create(benchmark, params, type);
+        }
+    }
+
     InputToBinary create( String op, Class imageType ) {
         switch (op) {
             case "global_fixed": return FactoryThresholdBinary.globalFixed(125, down, imageType);
@@ -93,6 +105,10 @@ public class ThresholdingBenchmark extends ImplementationBenchmark {
             case "block_mean": return FactoryThresholdBinary.blockMean(regionWidth, scale, down, localBlocks, imageType);
             case "block_otsu":
                 return FactoryThresholdBinary.blockOtsu(regionWidth, scale, down, localBlocks, true, 0, imageType);
+            case "local_niblack": return FactoryThresholdBinary.localNiblack(regionWidth, down, 0.3f, imageType);
+            case "local_sauvola": return FactoryThresholdBinary.localSauvola(regionWidth, down, 0.3f, imageType);
+            case "local_wolf": return FactoryThresholdBinary.localWolf(regionWidth, down, 0.3f, imageType);
+            case "local_nick": return FactoryThresholdBinary.localNick(regionWidth, down, -0.2f, imageType);
             default: throw new IllegalArgumentException("Unknown op " + op);
         }
     }
@@ -111,6 +127,18 @@ public class ThresholdingBenchmark extends ImplementationBenchmark {
 
     @Benchmark @Hook(type = BOverrideFactoryThresholdBinary.class, field = "localGaussian")
     public void local_gaussian( Local t ) { t.process(); }
+
+    @Benchmark @Hook(type = BOverrideFactoryThresholdBinary.class, field = "localNiblackFamily", anyImageType = true)
+    public void local_niblack( ConvertedToF32 t ) { t.process(); }
+
+    @Benchmark @Hook(type = BOverrideFactoryThresholdBinary.class, field = "localNiblackFamily", anyImageType = true)
+    public void local_sauvola( ConvertedToF32 t ) { t.process(); }
+
+    @Benchmark @Hook(type = BOverrideFactoryThresholdBinary.class, field = "localNiblackFamily", anyImageType = true)
+    public void local_wolf( ConvertedToF32 t ) { t.process(); }
+
+    @Benchmark @Hook(type = BOverrideFactoryThresholdBinary.class, field = "localNick", anyImageType = true)
+    public void local_nick( ConvertedToF32 t ) { t.process(); }
 
     @Benchmark @Hook(type = BOverrideFactoryThresholdBinary.class, field = "blockMinMax")
     public void block_min_max( Block t ) { t.process(); }

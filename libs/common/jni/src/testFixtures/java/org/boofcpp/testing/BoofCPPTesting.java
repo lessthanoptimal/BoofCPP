@@ -22,6 +22,15 @@ public class BoofCPPTesting {
     public static final Class[] GRAY_TYPES = {GrayU8.class, GrayS8.class, GrayU16.class, GrayS16.class,
             GrayS32.class, GrayS64.class, GrayF32.class, GrayF64.class};
 
+    /// Every gray image type with 'first' first, e.g. the type a hook converts the others to, so threshold checks
+    /// compare every case with it
+    public static Class[] grayTypesStartingWith( Class first ) {
+        List<Class> types = new ArrayList<>(Arrays.asList(GRAY_TYPES));
+        types.remove(first);
+        types.add(0, first);
+        return types.toArray(new Class[0]);
+    }
+
     /// Gray image types in GRAY_TYPES that aren't in 'supported'
     public static List<Class> unsupported( Class... supported ) {
         List<Class> types = new ArrayList<>(Arrays.asList(GRAY_TYPES));
