@@ -292,12 +292,30 @@ namespace boofcv
             storage1.reshape(input.width, input.height);
             storage2.reshape(input.width, input.height);
 
-            uint32_t radius = (uint32_t)width.computeI(min(input.width,input.height))/2;
+            uint32_t radius = local_radius(input, width);
 
             Gray<T>& mean = storage1;
 
             BlurImageOps::mean(input,mean,radius,storage2);
             threshold_local(input, mean, scale, down, output);
+        }
+
+        /// Thresholds each pixel with the Gaussian blur around it times the scale, see threshold_local(). BoofCV's
+        /// ThresholdImageOps.localGaussian(), whose kernel is BoofCV's FactoryKernelGaussian.gaussian() with sigma -1
+        /// and the radius of local_radius()
+        template<class T>
+        static void localGaussian( const Gray<T>& input, Gray<U8>& output,
+                                   const Kernel1D<typename TypeInfo<T>::signed_type>& kernel, float scale, bool down,
+                                   Gray<T>& storage1, Gray<T>& storage2 ) {
+            output.reshape(input.width, input.height);
+            BlurImageOps::gaussian(input, storage1, kernel, kernel, storage2);
+            threshold_local(input, storage1, scale, down, output);
+        }
+
+        /// Radius of the region of localMean() and localGaussian()
+        template<class T>
+        static uint32_t local_radius( const Gray<T>& input, const ConfigLength& width ) {
+            return (uint32_t)width.computeI(std::min(input.width, input.height))/2;
         }
 
         /// Thresholds each pixel with its own threshold, from the 'local' image, e.g. a local mean:
@@ -440,32 +458,62 @@ namespace boofcv
     template<class T>
     using GlobalEntropyBinaryFilter = GlobalBinaryFilter<T, GlobalEntropy>;
 
-    template<class T>
-    class LocalMeanBinaryFilter : public InputToBinary<Gray<T>>
+    /// Thresholds each pixel with a statistic of the region around it times the scale, see
+    /// ThresholdOps::threshold_local(). Method computes the statistic, see LocalMean and LocalGaussian
+    template<class T, class Method>
+    class LocalBinaryFilter : public InputToBinary<Gray<T>>
     {
     public:
         ConfigLength regionWidth;
         float scale;
         bool down;
+        /// The statistic and its settings
+        Method method;
         Gray<T> storage1;
         Gray<T> storage2;
 
-        LocalMeanBinaryFilter( const ConfigLength& regionWidth, float scale, bool down ) :
-                scale(scale), down(down)
-        {
-            this->regionWidth = regionWidth;
-        }
+        LocalBinaryFilter( const ConfigLength& regionWidth, float scale, bool down ) :
+                regionWidth(regionWidth), scale(scale), down(down) {}
 
-        void process(const Gray<T>& input , Gray<U8>& output ) override {
+        void process( const Gray<T>& input, Gray<U8>& output ) override {
             process_with<ThresholdOps>(input, output);
         }
 
         /// process() with the functions of Ops, ThresholdOps or ThresholdOps_MT
         template<class Ops>
         void process_with( const Gray<T>& input, Gray<U8>& output ) {
-            Ops::localMean(input,output,regionWidth,scale,down,storage1,storage2);
+            method.template apply<Ops>(input, output, regionWidth, scale, down, storage1, storage2);
         }
     };
+
+    /// The local mean, for LocalBinaryFilter
+    struct LocalMean {
+        template<class Ops, class T>
+        void apply( const Gray<T>& input, Gray<U8>& output, const ConfigLength& regionWidth, float scale, bool down,
+                    Gray<T>& storage1, Gray<T>& storage2 ) {
+            Ops::localMean(input, output, regionWidth, scale, down, storage1, storage2);
+        }
+    };
+
+    /// The Gaussian blur, for LocalBinaryFilter. Set 'kernel' before processing an image, for the radius of
+    /// ThresholdOps::local_radius()
+    template<class T>
+    struct LocalGaussian {
+        Kernel1D<typename TypeInfo<T>::signed_type> kernel;
+
+        template<class Ops>
+        void apply( const Gray<T>& input, Gray<U8>& output, const ConfigLength&, float scale, bool down,
+                    Gray<T>& storage1, Gray<T>& storage2 ) {
+            Ops::localGaussian(input, output, kernel, scale, down, storage1, storage2);
+        }
+    };
+
+    template<class T>
+    using LocalMeanBinaryFilter = LocalBinaryFilter<T, LocalMean>;
+
+    /// BoofCV's LocalGaussianBinaryFilter
+    template<class T>
+    using LocalGaussianBinaryFilter = LocalBinaryFilter<T, LocalGaussian<T>>;
 }
 
 #endif

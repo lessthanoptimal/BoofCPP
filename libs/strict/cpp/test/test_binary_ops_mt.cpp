@@ -39,6 +39,11 @@ protected:
             ThresholdOps_MT::localMean(input, found, ConfigLength::fixed(region), 0.95f, true, storage1, storage2);
             check_identical(expected, found, name + " localMean " + to_string(region));
         }
+        using K = typename TypeInfo<E>::signed_type;
+        const Kernel1D<K> kernel(1, {(K)1, (K)2, (K)1});
+        ThresholdOps::localGaussian(input, expected, kernel, 0.95f, true, storage1, storage2);
+        ThresholdOps_MT::localGaussian(input, found, kernel, 0.95f, true, storage1, storage2);
+        check_identical(expected, found, name + " localGaussian");
         EXPECT_EQ(ThresholdOps::computeOtsu(input, 5, 210), ThresholdOps_MT::computeOtsu(input, 5, 210)) << name;
         EXPECT_EQ(ThresholdOps::computeEntropy(input, 5, 210), ThresholdOps_MT::computeEntropy(input, 5, 210)) << name;
     }
@@ -55,4 +60,5 @@ protected:
 
 TEST_F(ThresholdOps_MTTest, U8) { check_all<U8>(); }
 TEST_F(ThresholdOps_MTTest, F32) { check_all<F32>(); }
+TEST_F(ThresholdOps_MTTest, U16) { check_all<U16>(); }
 

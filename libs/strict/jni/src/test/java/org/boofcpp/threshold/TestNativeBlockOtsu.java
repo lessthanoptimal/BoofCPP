@@ -4,6 +4,7 @@ import boofcv.struct.ConfigLength;
 import boofcv.struct.image.GrayF32;
 import boofcv.struct.image.GrayU8;
 import org.boofcpp.BoofCPPStrict;
+import org.boofcpp.testing.BoofCPPTesting;
 import org.boofcpp.testing.NativeBlockOtsuChecks;
 import org.boofcpp.testing.NativeSingleThreaded;
 import org.junit.jupiter.api.Test;
@@ -19,7 +20,7 @@ public class TestNativeBlockOtsu extends NativeBlockOtsuChecks {
     }
 
     public TestNativeBlockOtsu() {
-        super(NativeBlockOtsu::new, GrayU8.class, GrayF32.class);
+        super(NativeBlockOtsu::create, BoofCPPTesting.GRAY_TYPES);
     }
 
     /// Runs the _MT code with more than one thread

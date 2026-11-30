@@ -48,10 +48,32 @@ public class ThresholdingBenchmark extends ImplementationBenchmark {
         }
     }
 
-    /// Types of the local and block thresholds
+    /// Types of the local mean and Gaussian thresholds
+    @State(Scope.Benchmark)
+    public static class Local extends Thresholding {
+        @Param({"U8", "U16", "F32"})
+        public String type;
+
+        @Setup public void setup( ThresholdingBenchmark benchmark, BenchmarkParams params ) {
+            create(benchmark, params, type);
+        }
+    }
+
+    /// Types of the block min-max and mean thresholds
     @State(Scope.Benchmark)
     public static class Block extends Thresholding {
         @Param({"U8", "F32"})
+        public String type;
+
+        @Setup public void setup( ThresholdingBenchmark benchmark, BenchmarkParams params ) {
+            create(benchmark, params, type);
+        }
+    }
+
+    /// Every gray type, for thresholds that BoofCV converts the input of first
+    @State(Scope.Benchmark)
+    public static class Converting extends Thresholding {
+        @Param({"U8", "S8", "U16", "S16", "S32", "S64", "F32", "F64"})
         public String type;
 
         @Setup public void setup( ThresholdingBenchmark benchmark, BenchmarkParams params ) {
@@ -65,6 +87,7 @@ public class ThresholdingBenchmark extends ImplementationBenchmark {
             case "global_otsu": return FactoryThresholdBinary.globalOtsu(0, 255, 1.0, down, imageType);
             case "global_entropy": return FactoryThresholdBinary.globalEntropy(0, 255, 1.0, down, imageType);
             case "local_mean": return FactoryThresholdBinary.localMean(regionWidth, scale, down, imageType);
+            case "local_gaussian": return FactoryThresholdBinary.localGaussian(regionWidth, scale, down, imageType);
             case "block_min_max":
                 return FactoryThresholdBinary.blockMinMax(regionWidth, scale, down, localBlocks, 1, imageType);
             case "block_mean": return FactoryThresholdBinary.blockMean(regionWidth, scale, down, localBlocks, imageType);
@@ -84,7 +107,10 @@ public class ThresholdingBenchmark extends ImplementationBenchmark {
     public void global_entropy( Global t ) { t.process(); }
 
     @Benchmark @Hook(type = BOverrideFactoryThresholdBinary.class, field = "localMean")
-    public void local_mean( Block t ) { t.process(); }
+    public void local_mean( Local t ) { t.process(); }
+
+    @Benchmark @Hook(type = BOverrideFactoryThresholdBinary.class, field = "localGaussian")
+    public void local_gaussian( Local t ) { t.process(); }
 
     @Benchmark @Hook(type = BOverrideFactoryThresholdBinary.class, field = "blockMinMax")
     public void block_min_max( Block t ) { t.process(); }
@@ -93,5 +119,5 @@ public class ThresholdingBenchmark extends ImplementationBenchmark {
     public void block_mean( Block t ) { t.process(); }
 
     @Benchmark @Hook(type = BOverrideFactoryThresholdBinary.class, field = "blockOtsu")
-    public void block_otsu( Block t ) { t.process(); }
+    public void block_otsu( Converting t ) { t.process(); }
 }

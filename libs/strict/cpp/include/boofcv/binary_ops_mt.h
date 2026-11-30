@@ -49,7 +49,7 @@ namespace boofcv {
         static void localMean( const Gray<T>& input, Gray<U8>& output, const ConfigLength& width, float scale,
                                bool down, Gray<T>& storage1, Gray<T>& storage2 ) {
             output.reshape(input.width, input.height);
-            const uint32_t radius = (uint32_t)width.computeI(std::min(input.width, input.height))/2;
+            const uint32_t radius = ThresholdOps::local_radius(input, width);
             if constexpr (std::is_same_v<T, U8>) {
                 if (radius == 0)
                     throw std::invalid_argument("Radius must be > 0");
@@ -69,12 +69,28 @@ namespace boofcv {
                 storage1.reshape(input.width, input.height);
                 storage2.reshape(input.width, input.height);
                 BlurImageOps_MT::mean(input, storage1, radius, radius, storage2);
-                rows(input, output, [&] { ThresholdOps::threshold_local(input, storage1, scale, down, output); },
-                     [&]( const Gray<T>& in, Gray<U8>& out, uint32_t y0, uint32_t y1 ) {
-                         ThresholdOps::threshold_local(in, storage1.makeSubimage(0, y0, storage1.width, y1), scale,
-                                                       down, out);
-                     });
+                threshold_local(input, storage1, scale, down, output);
             }
+        }
+
+        /// ThresholdOps::localGaussian() with BlurImageOps_MT::gaussian()
+        template<class T>
+        static void localGaussian( const Gray<T>& input, Gray<U8>& output,
+                                   const Kernel1D<typename TypeInfo<T>::signed_type>& kernel, float scale, bool down,
+                                   Gray<T>& storage1, Gray<T>& storage2 ) {
+            output.reshape(input.width, input.height);
+            BlurImageOps_MT::gaussian(input, storage1, kernel, kernel, storage2);
+            threshold_local(input, storage1, scale, down, output);
+        }
+
+        /// ThresholdOps::threshold_local() in blocks of rows. 'output' has the input's shape
+        template<class T>
+        static void threshold_local( const Gray<T>& input, const Gray<T>& local, float scale, bool down,
+                                     Gray<U8>& output ) {
+            rows(input, output, [&] { ThresholdOps::threshold_local(input, local, scale, down, output); },
+                 [&]( const Gray<T>& in, Gray<U8>& out, uint32_t y0, uint32_t y1 ) {
+                     ThresholdOps::threshold_local(in, local.makeSubimage(0, y0, local.width, y1), scale, down, out);
+                 });
         }
 
         /// ThresholdOps::reshape_then_fill()

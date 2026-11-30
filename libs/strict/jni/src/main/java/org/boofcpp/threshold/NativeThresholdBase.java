@@ -19,6 +19,9 @@ public abstract class NativeThresholdBase <T extends ImageGray<T>> extends Nativ
     protected static final Class<?>[] GLOBAL_TYPES = {GrayU8.class, GrayU16.class, GrayS16.class, GrayS32.class,
             GrayF32.class, GrayF64.class};
 
+    /// Types of BoofCV's local mean and Gaussian thresholds
+    protected static final Class<?>[] LOCAL_TYPES = {GrayU8.class, GrayU16.class, GrayF32.class};
+
     /// Native supports GrayU8 and GrayF32. Other types throw an IllegalArgumentException, which makes BoofCV use its
     /// Java filter
     public NativeThresholdBase( Class<T> inputType ) {
@@ -34,6 +37,15 @@ public abstract class NativeThresholdBase <T extends ImageGray<T>> extends Nativ
                 return;
         }
         throw new IllegalArgumentException("Unsupported image type " + inputType.getSimpleName());
+    }
+
+    /// 'filter' if it takes 'inputType', otherwise 'filter' behind a NativeInputToBinarySwitch, which converts the
+    /// input to the filter's type first
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    protected static <T extends ImageGray<T>> InputToBinary<T> forInput( InputToBinary filter, Class<T> inputType ) {
+        if (filter.getInputType().getImageClass() == inputType)
+            return (InputToBinary<T>)filter;
+        return new NativeInputToBinarySwitch<>(filter, inputType);
     }
 
     @Override
