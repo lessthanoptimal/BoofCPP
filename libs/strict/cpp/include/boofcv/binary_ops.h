@@ -5,6 +5,7 @@
 #include <limits>
 #include <stdexcept>
 #include <type_traits>
+#include <vector>
 #include "boofcv/image_misc_ops.h"
 #include "boofcv/base_types.h"
 #include "boofcv/image_types.h"
@@ -111,9 +112,18 @@ namespace boofcv
 
     };
 
-    /// Same results as ComputeOtsu, but only the histogram's non-empty bins are visited. An empty bin leaves
-    /// the background and foreground weights and sums unchanged, so its between class variance equals the one before
-    /// it and can't be a new maximum
+    /// Same results as ComputeOtsu for a 256 bin histogram, but only its non-empty bins are visited. An empty bin
+    /// leaves the background and foreground weights and sums unchanged, so its between class variance equals the one
+    /// before it and can't be a new maximum.
+    ///
+    /// Each bin's between class variance is computed on its own, so the loop can be vectorized:
+    ///
+    ///     wB, sB = prefix sums of count and bin*count, as integers
+    ///     variance of bin j, ComputeOtsu's arithmetic with sumB = sB/256 and sum = (total of bin*count)/256
+    ///     threshold = first bin with the largest variance
+    ///
+    /// ComputeOtsu's running sum of (bin/256)*count adds exact terms, multiples of 1/256, and stays exact, so its sumB
+    /// is the same as sB/256
     class ComputeOtsuNonEmpty {
     public:
         double threshold = 0;
@@ -124,18 +134,18 @@ namespace boofcv
         ComputeOtsuNonEmpty( bool useOtsu2, double tuning, bool down, double scale )
                 : down(down), useOtsu2(useOtsu2), tuning(tuning), scale(scale) {}
 
-        /// @param bins Index of each non-empty bin, in increasing order
+        /// @param bins Index of each non-empty bin of a 256 bin histogram, in increasing order
         /// @param counts Number of pixels in each non-empty bin
         /// @param n Number of non-empty bins
-        /// @param length Number of bins in the histogram
         /// @param totalPixels Sum of counts
-        void compute( const uint32_t* bins, const uint32_t* counts, uint32_t n, uint32_t length,
-                      uint32_t totalPixels );
+        void compute( const uint32_t* bins, const uint32_t* counts, uint32_t n, uint32_t totalPixels );
 
     private:
         bool useOtsu2;
         double tuning;
         double scale;
+        // Per non-empty bin: wB and sB as doubles, which hold them exactly, and the between class variance
+        double weights[256], sums[256], variances[256];
     };
 
     class ThresholdOps

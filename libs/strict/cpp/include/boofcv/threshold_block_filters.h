@@ -386,7 +386,7 @@ namespace boofcv
                     total += histogram[i];
                     n += histogram[i] != 0;
                 }
-                otsu.compute(bins, counts, n, 256, total);
+                otsu.compute(bins, counts, n, total);
                 // The threshold is a whole number, so comparing a pixel with it as an integer is the same
                 const auto t = (int16_t)std::min(256.0, std::max(-1.0, otsu.threshold));
                 std::fill(threshold + this->block_x0(bx), threshold + this->block_x1(bx, width), t);

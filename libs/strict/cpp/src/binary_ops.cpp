@@ -245,46 +245,54 @@ namespace boofcv {
         return best_index;
     }
 
-    void ComputeOtsuNonEmpty::compute( const uint32_t* bins, const uint32_t* counts, uint32_t n, uint32_t length,
+    void ComputeOtsuNonEmpty::compute( const uint32_t* bins, const uint32_t* counts, uint32_t n,
                                        uint32_t totalPixels ) {
-        // Same arithmetic as ComputeOtsu::computeOtsu() and computeOtsu2()
-        const double dlength = length;
-        double sum = 0;
-        for (uint32_t j = 0; j < n; j++)
-            sum += (bins[j]/dlength)*counts[j];
-
-        double sumB = 0;
-        uint32_t wB = 0;
-        variance = 0;
-        threshold = 0;
-        double selectedMB = 0;
-        double selectedMF = 0;
-
+        // Signed, since SSE converts only signed 64-bit integers to double in one instruction
+        int64_t wB = 0, sB = 0;
         for (uint32_t j = 0; j < n; j++) {
-            wB += counts[j];                 // Weight Background
-            uint32_t wF = totalPixels - wB;  // Weight Foreground
-            if (wF == 0)
-                break;
+            wB += counts[j];
+            sB += (int64_t)bins[j]*counts[j];
+            weights[j] = (double)wB;
+            sums[j] = (double)sB;
+        }
+        // ComputeOtsu stops at the bin whose foreground weight is 0, which can only be the last
+        const uint32_t m = n > 0 && weights[n - 1] == (double)totalPixels ? n - 1 : n;
 
-            double f = bins[j]/dlength;
-            sumB += f*counts[j];
+        // ComputeOtsu's arithmetic for each bin, from the exact sums
+        const double dlength = 256.0;
+        const double sum = (double)sB/dlength;
+        const double total = totalPixels;
+        const double* __restrict w = weights;
+        const double* __restrict s = sums;
+        double* __restrict v = variances;
+        for (uint32_t j = 0; j < m; j++) {
+            const double wF = total - w[j];
+            const double sumB = s[j]/dlength;
+            const double mB = sumB/w[j];          // Mean Background
+            const double mF = (sum - sumB)/wF;    // Mean Foreground
+            v[j] = w[j]*wF*(mB - mF)*(mB - mF);   // Between Class Variance
+        }
 
-            double mB = sumB/wB;             // Mean Background
-            double mF = (sum - sumB)/wF;     // Mean Foreground
-
-            double varBetween = (double)wB*(double)wF*(mB - mF)*(mB - mF);
-            if (varBetween > variance) {
-                variance = varBetween;
-                if (useOtsu2) {
-                    selectedMB = mB;
-                    selectedMF = mF;
-                } else {
-                    threshold = bins[j];
-                }
+        // The first bin with the largest variance, as ComputeOtsu's running maximum selects it
+        variance = 0;
+        uint32_t selected = m;
+        for (uint32_t j = 0; j < m; j++) {
+            if (v[j] > variance) {
+                variance = v[j];
+                selected = j;
             }
         }
-        if (useOtsu2)
-            threshold = length*(selectedMB + selectedMF)/2.0;
+        threshold = 0;
+        if (selected < m) {
+            if (useOtsu2) {
+                const double sumB = s[selected]/dlength;
+                const double mB = sumB/w[selected];
+                const double mF = (sum - sumB)/(total - w[selected]);
+                threshold = dlength*(mB + mF)/2.0;
+            } else {
+                threshold = bins[selected];
+            }
+        }
 
         otsu_tune_and_scale(threshold, variance, tuning, down, scale);
     }

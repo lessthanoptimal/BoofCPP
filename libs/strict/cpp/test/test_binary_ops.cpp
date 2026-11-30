@@ -288,34 +288,46 @@ TEST_F(JavaIntTest, like_java) {
 
 class ComputeOtsuNonEmptyTest : public boofcv::BoofCPPTest {};
 
-/// Same results as ComputeOtsu on random histograms, sparse and dense
+/// Same results as ComputeOtsu on random histograms, sparse and dense, symmetric ones, whose variances tie, and two
+/// adjacent bins, whose means are closest
 TEST_F(ComputeOtsuNonEmptyTest, same_as_ComputeOtsu) {
-    for (uint32_t length : {1u, 2u, 10u, 256u, 1000u}) {
-        for (double fill : {0.02, 0.3, 1.0}) {
-            for (int trial = 0; trial < 20; trial++) {
-                GrowArray<uint32_t> histogram(length);
-                std::vector<uint32_t> bins, counts;
-                uint32_t total = 0;
-                for (uint32_t i = 0; i < length; i++) {
-                    histogram[i] = std::uniform_real_distribution<double>(0, 1)(rng) < fill ? rng()%1000 : 0;
-                    total += histogram[i];
-                    if (histogram[i] != 0) {
-                        bins.push_back(i);
-                        counts.push_back(histogram[i]);
-                    }
-                }
-                for (bool otsu2 : {true, false})
-                    for (double tuning : {0.0, 0.5, 2.0})
-                        for (bool down : {true, false})
-                            for (double scale : {0.95, 1.0, 1.5}) {
-                                ComputeOtsu expected(otsu2, tuning, down, scale);
-                                ComputeOtsuNonEmpty found(otsu2, tuning, down, scale);
-                                expected.compute(histogram, total);
-                                found.compute(bins.data(), counts.data(), (uint32_t)bins.size(), length, total);
-                                ASSERT_EQ(expected.threshold, found.threshold);
-                                ASSERT_EQ(expected.variance, found.variance);
-                            }
+    std::uniform_real_distribution<double> uniform(0, 1);
+    for (int kind = 0; kind < 5; kind++) {
+        for (int trial = 0; trial < 20; trial++) {
+            GrowArray<uint32_t> histogram(256);
+            std::fill(histogram.data, histogram.data + 256, 0);
+            if (kind < 3) {
+                const double fill = kind == 0 ? 0.02 : kind == 1 ? 0.3 : 1.0;
+                for (uint32_t i = 0; i < 256; i++)
+                    histogram[i] = uniform(rng) < fill ? rng()%1000 : 0;
+            } else if (kind == 3) {
+                for (uint32_t i = 0; i < 128; i++)
+                    histogram[i] = histogram[255 - i] = uniform(rng) < 0.3 ? 1 + rng()%3 : 0;
+            } else {
+                const uint32_t bin = rng()%255;
+                histogram[bin] = 1 + rng()%1000;
+                histogram[bin + 1] = 1 + rng()%1000;
             }
+            std::vector<uint32_t> bins, counts;
+            uint32_t total = 0;
+            for (uint32_t i = 0; i < 256; i++) {
+                total += histogram[i];
+                if (histogram[i] != 0) {
+                    bins.push_back(i);
+                    counts.push_back(histogram[i]);
+                }
+            }
+            for (bool otsu2 : {true, false})
+                for (double tuning : {0.0, 0.5, 2.0})
+                    for (bool down : {true, false})
+                        for (double scale : {0.95, 1.0, 1.5}) {
+                            ComputeOtsu expected(otsu2, tuning, down, scale);
+                            ComputeOtsuNonEmpty found(otsu2, tuning, down, scale);
+                            expected.compute(histogram, total);
+                            found.compute(bins.data(), counts.data(), (uint32_t)bins.size(), total);
+                            ASSERT_EQ(expected.threshold, found.threshold) << "kind " << kind;
+                            ASSERT_EQ(expected.variance, found.variance) << "kind " << kind;
+                        }
         }
     }
 }
