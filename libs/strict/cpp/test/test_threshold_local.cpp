@@ -1,9 +1,10 @@
 #include "gtest/gtest.h"
+#include <algorithm>
 #include <cmath>
 #include <string>
 #include "testing_utils.h"
 #include "boofcv/image_misc_ops.h"
-#include "boofcv/threshold_niblack.h"
+#include "boofcv/threshold_local.h"
 
 using namespace std;
 using namespace boofcv;
@@ -159,5 +160,75 @@ TEST_F(ThresholdNickTest, reference) {
         Gray<U8> found;
         alg.process(input, found);
         check_identical(nick_reference(input, width, -0.2f, down), found, "down=" + to_string(down));
+    }
+}
+
+namespace {
+    /// BoofCV's ThresholdLocalOtsu, computed pixel by pixel. Each pixel's region is centered on it, then moved inside
+    /// the image, and its histogram is computed from scratch
+    Gray<U8> local_otsu_reference( const Gray<U8>& input, const ConfigLength& region_width, bool otsu2,
+                                   double tuning, double scale, bool down ) {
+        int32_t width = region_width.computeI(std::min(input.width, input.height));
+        width = std::min<int32_t>(width, (int32_t)std::min(input.width, input.height));
+        const int32_t x0 = width/2, y0 = width/2;
+        const int32_t last_x = (int32_t)input.width - width, last_y = (int32_t)input.height - width;
+        Gray<U8> output(input.width, input.height);
+        GrowArray<uint32_t> histogram(256);
+        for (int32_t y = 0; y < (int32_t)input.height; y++) {
+            for (int32_t x = 0; x < (int32_t)input.width; x++) {
+                const int32_t cx = std::clamp(x - x0, 0, last_x), cy = std::clamp(y - y0, 0, last_y);
+                std::fill(histogram.data, histogram.data + histogram.size, 0);
+                for (int32_t i = 0; i < width; i++)
+                    for (int32_t j = 0; j < width; j++)
+                        histogram.data[input.at(cx + j, cy + i)]++;
+                ComputeOtsu otsu(otsu2, tuning, down, scale);
+                otsu.compute(histogram, width*width);
+                output.at(x, y) = (input.at(x, y) <= otsu.threshold) == down ? 1 : 0;
+            }
+        }
+        return output;
+    }
+
+    /// A 33x25 sub-image with random values
+    Gray<U8> otsu_input( Gray<U8>& parent, std::mt19937& rng ) {
+        parent.reshape(37, 30);
+        Gray<U8> input = parent.makeSubimage(2, 3, 35, 28);
+        ImageMiscOps::fill_uniform(input, (U8)0, (U8)255, rng);
+        return input;
+    }
+}
+
+class ThresholdLocalOtsuTest : public boofcv::BoofCPPTest {};
+
+/// Both Otsu variants and directions. Tuning and scale are ComputeOtsu's, so one case shows they're passed to it
+TEST_F(ThresholdLocalOtsuTest, reference) {
+    Gray<U8> parent;
+    Gray<U8> input = otsu_input(parent, rng);
+    const ConfigLength region = ConfigLength::fixed(7);
+    for (bool otsu2 : {false, true}) {
+        for (bool down : {true, false}) {
+            ThresholdLocalOtsu alg(otsu2, region, 0, 1.0, down);
+            Gray<U8> found;
+            alg.process(input, found);
+            check_identical(local_otsu_reference(input, region, otsu2, 0, 1.0, down), found,
+                            "otsu2=" + to_string(otsu2) + " down=" + to_string(down));
+        }
+    }
+    ThresholdLocalOtsu alg(false, region, 0.5, 0.9, true);
+    Gray<U8> found;
+    alg.process(input, found);
+    check_identical(local_otsu_reference(input, region, false, 0.5, 0.9, true), found, "tuning and scale");
+}
+
+/// Regions as wide as the image's shorter side, wider, and 0 wide, which has empty histograms
+TEST_F(ThresholdLocalOtsuTest, region_sizes) {
+    Gray<U8> parent;
+    Gray<U8> input = otsu_input(parent, rng);
+    for (uint32_t width : {25u, 40u, 0u}) {
+        const ConfigLength region = ConfigLength::fixed(width);
+        ThresholdLocalOtsu alg(false, region, 0, 1.0, true);
+        Gray<U8> found;
+        alg.process(input, found);
+        check_identical(local_otsu_reference(input, region, false, 0, 1.0, true), found, "width=" + to_string(width));
     }
 }

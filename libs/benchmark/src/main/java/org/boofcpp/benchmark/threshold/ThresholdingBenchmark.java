@@ -93,6 +93,18 @@ public class ThresholdingBenchmark extends ImplementationBenchmark {
         }
     }
 
+    /// Only U8, for thresholds that BoofCV converts every other image type to U8 for first, which takes a negligible
+    /// part of the time. Their ops have [Hook#anyImageType]
+    @State(Scope.Benchmark)
+    public static class ConvertedToU8 extends Thresholding {
+        @Param({"U8"})
+        public String type;
+
+        @Setup public void setup( ThresholdingBenchmark benchmark, BenchmarkParams params ) {
+            create(benchmark, params, type);
+        }
+    }
+
     InputToBinary create( String op, Class imageType ) {
         switch (op) {
             case "global_fixed": return FactoryThresholdBinary.globalFixed(125, down, imageType);
@@ -109,6 +121,7 @@ public class ThresholdingBenchmark extends ImplementationBenchmark {
             case "local_sauvola": return FactoryThresholdBinary.localSauvola(regionWidth, down, 0.3f, imageType);
             case "local_wolf": return FactoryThresholdBinary.localWolf(regionWidth, down, 0.3f, imageType);
             case "local_nick": return FactoryThresholdBinary.localNick(regionWidth, down, -0.2f, imageType);
+            case "local_otsu": return FactoryThresholdBinary.localOtsu(regionWidth, scale, down, false, 0, imageType);
             default: throw new IllegalArgumentException("Unknown op " + op);
         }
     }
@@ -139,6 +152,9 @@ public class ThresholdingBenchmark extends ImplementationBenchmark {
 
     @Benchmark @Hook(type = BOverrideFactoryThresholdBinary.class, field = "localNick", anyImageType = true)
     public void local_nick( ConvertedToF32 t ) { t.process(); }
+
+    @Benchmark @Hook(type = BOverrideFactoryThresholdBinary.class, field = "localOtsu", anyImageType = true)
+    public void local_otsu( ConvertedToU8 t ) { t.process(); }
 
     @Benchmark @Hook(type = BOverrideFactoryThresholdBinary.class, field = "blockMinMax")
     public void block_min_max( Block t ) { t.process(); }

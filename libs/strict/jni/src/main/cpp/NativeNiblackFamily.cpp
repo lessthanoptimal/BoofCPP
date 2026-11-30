@@ -1,6 +1,6 @@
 #include <jni.h>
 #include <stdexcept>
-#include "boofcv/threshold_niblack_mt.h"
+#include "boofcv/threshold_local_mt.h"
 #include "JNIBoofCPP.h"
 #include "ThresholdJNI.h"
 

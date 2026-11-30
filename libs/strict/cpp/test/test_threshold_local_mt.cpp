@@ -3,16 +3,16 @@
 #include <string>
 #include "testing_concurrency.h"
 #include "boofcv/image_misc_ops.h"
-#include "boofcv/threshold_niblack_mt.h"
+#include "boofcv/threshold_local_mt.h"
 
 using namespace std;
 using namespace boofcv;
 
-/// ThresholdNiblackFamily and ThresholdNick with LocalStatistics_MT must be identical to LocalStatistics for any number
+/// ThresholdNiblackFamily, ThresholdNick and ThresholdLocalOtsu with LocalStatistics_MT must be identical to LocalStatistics for any number
 /// of threads
 class LocalStatistics_MTTest : public boofcv::ConcurrentTest {
 protected:
-    /// Every variant and Nick, on a sub-image with a flat region, whose variances can be negative
+    /// Every variant and Nick, on a sub-image with a flat region, whose variances can be negative, and local Otsu
     void check_matches_single_threaded( uint32_t width, uint32_t height ) {
         Gray<F32> parent;
         Gray<F32> input = subimage(parent, width, height);
@@ -32,6 +32,14 @@ protected:
         nick.process_with<LocalStatistics>(input, expected);
         nick.process_with<LocalStatistics_MT>(input, found);
         check_identical(expected, found, name + " nick");
+
+        Gray<U8> parent_u8;
+        Gray<U8> input_u8 = subimage(parent_u8, width, height);
+        ImageMiscOps::fill_uniform(input_u8, (U8)0, (U8)255, rng);
+        ThresholdLocalOtsu otsu(false, ConfigLength::fixed(5), 0, 1.0, true);
+        otsu.process_with<LocalStatistics>(input_u8, expected);
+        otsu.process_with<LocalStatistics_MT>(input_u8, found);
+        check_identical(expected, found, name + " local otsu");
     }
 };
 

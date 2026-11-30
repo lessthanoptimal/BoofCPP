@@ -57,6 +57,7 @@ public class BoofCPPStrict {
         BOverrideFactoryThresholdBinary.localGaussian = NativeLocalGaussian::new;
         BOverrideFactoryThresholdBinary.localNiblackFamily = NativeNiblackFamily::create;
         BOverrideFactoryThresholdBinary.localNick = NativeNick::create;
+        BOverrideFactoryThresholdBinary.localOtsu = NativeLocalOtsu::create;
 
         BOverrideBlurImageOps.mean = new NativeImageBlurOps();
         BOverrideBlurImageOps.gaussian = new NativeImageBlurOps();
