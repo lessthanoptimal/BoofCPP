@@ -1,18 +1,19 @@
-#ifndef BOOFCPP_THRESHOLD_NIBLACK_MT_H
-#define BOOFCPP_THRESHOLD_NIBLACK_MT_H
+#ifndef BOOFCPP_THRESHOLD_LOCAL_MT_H
+#define BOOFCPP_THRESHOLD_LOCAL_MT_H
 
 #include <algorithm>
 #include <mutex>
 #include "boofcv/concurrency.h"
 #include "boofcv/image_blur_mt.h"
 #include "boofcv/pixel_math_mt.h"
-#include "boofcv/threshold_niblack.h"
+#include "boofcv/threshold_local.h"
 
 namespace boofcv {
 
     /// LocalStatistics' functions with the rows split into blocks, which threads take until none are left. Every pixel
     /// is computed the same way, and min() and max() start each block from the image's first pixel as the single
-    /// threaded scan does, so ThresholdNiblackFamily and ThresholdNick give the same results for any number of threads
+    /// threaded scan does, so ThresholdNiblackFamily, ThresholdNick and ThresholdLocalOtsu give the same results for
+    /// any number of threads
     struct LocalStatistics_MT {
         static void mean( const Gray<F32>& input, Gray<F32>& output, uint32_t radius, Gray<F32>& storage ) {
             BlurImageOps_MT::mean(input, output, radius, radius, storage);
