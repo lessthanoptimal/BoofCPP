@@ -16,6 +16,9 @@ set(CMAKE_CXX_FLAGS_RELEASE "-O3")
 # Results must be bit identical to Java, which never fuses multiply and add. Without this, compilers targeting
 # hardware with FMA (e.g. arm64 / Android, or -march=native) can contract a*b+c and change floating point results.
 set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -ffp-contract=off")
+# No code reads errno, and setting it for sqrt() of a negative number keeps loops with sqrt() from being vectorized.
+# Results don't change
+set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -fno-math-errno")
 
 # SSE4.2 (x86-64-v2) is supported by x86-64 CPUs since about 2009. Unlike SSE2, it can vectorize 32-bit integer
 # multiplication, which integer image convolution needs. A newer instruction set, e.g. x86-64-v3 or native, runs
