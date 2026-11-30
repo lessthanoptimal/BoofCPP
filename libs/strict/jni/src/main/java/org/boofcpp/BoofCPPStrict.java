@@ -7,6 +7,7 @@ import boofcv.alg.filter.misc.BOverrideAverageDownSampleOps;
 import boofcv.alg.transform.census.BOverrideCensusTransform;
 import boofcv.factory.disparity.BOverrideStereoDisparity;
 import boofcv.factory.disparity.ConfigDisparityBM;
+import boofcv.factory.feature.detect.extract.BOverrideFactoryFeatureExtractor;
 import boofcv.factory.filter.binary.BOverrideFactoryBinaryContourFinder;
 import boofcv.factory.filter.binary.BOverrideFactoryThresholdBinary;
 import org.boofcpp.contour.NativeChang2004;
@@ -14,6 +15,7 @@ import org.boofcpp.convolve.NativeConvolveImage;
 import org.boofcpp.convolve.NativeImageBlurOps;
 import org.boofcpp.convolve.NativeImageConvolveNormalized;
 import org.boofcpp.disparity.NativeDisparityBlockMatch;
+import org.boofcpp.feature.NativeNonMaxBlock;
 import org.boofcpp.misc.NativeAverageDownSampleOps;
 import org.boofcpp.threshold.*;
 import org.boofcpp.transform.NativeCensusTransform;
@@ -58,6 +60,8 @@ public class BoofCPPStrict {
         BOverrideFactoryThresholdBinary.localNiblackFamily = NativeNiblackFamily::create;
         BOverrideFactoryThresholdBinary.localNick = NativeNick::create;
         BOverrideFactoryThresholdBinary.localOtsu = NativeLocalOtsu::create;
+
+        BOverrideFactoryFeatureExtractor.nonmax = NativeNonMaxBlock::create;
 
         BOverrideBlurImageOps.mean = new NativeImageBlurOps();
         BOverrideBlurImageOps.gaussian = new NativeImageBlurOps();
