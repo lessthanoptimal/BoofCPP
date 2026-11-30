@@ -1,6 +1,8 @@
 package org.boofcpp.threshold;
 
+import boofcv.abst.filter.binary.InputToBinary;
 import boofcv.struct.ConfigLength;
+import boofcv.struct.image.GrayF32;
 import boofcv.struct.image.GrayU8;
 import boofcv.struct.image.ImageGray;
 
@@ -14,6 +16,18 @@ public class NativeBlockOtsu<T extends ImageGray<T>> extends NativeThresholdBase
                            boolean down, boolean thresholdFromLocalBlocks,  Class<T> inputType) {
         super(inputType);
         nativeinit(otsu2, regionWidth, tuning, scale, down, thresholdFromLocalBlocks);
+    }
+
+    /// BoofCPPStrict's hook. GrayU8 and GrayF32 are thresholded natively. BoofCV converts the other gray types to
+    /// GrayU8 first, so they're converted the same way by NativeInputToBinarySwitch, then thresholded natively
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    public static <T extends ImageGray<T>> InputToBinary<T> create( boolean otsu2, ConfigLength regionWidth,
+                                                                    double tuning, double scale, boolean down,
+                                                                    boolean thresholdFromLocalBlocks,
+                                                                    Class<T> inputType ) {
+        Class nativeType = inputType == GrayF32.class ? GrayF32.class : GrayU8.class;
+        return forInput(new NativeBlockOtsu<>(otsu2, regionWidth, tuning, scale, down, thresholdFromLocalBlocks,
+                nativeType), inputType);
     }
 
     @Override

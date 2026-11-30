@@ -12,7 +12,7 @@ public class NativeLocalMean<T extends ImageGray<T>> extends NativeThresholdBase
 
     public NativeLocalMean(ConfigLength regionWidth, double scale , boolean down,
                            Class<T> inputType ) {
-        super(inputType);
+        super(inputType, LOCAL_TYPES);
         nativeinit(regionWidth,scale,down);
     }
 

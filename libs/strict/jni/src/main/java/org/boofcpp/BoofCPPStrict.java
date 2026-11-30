@@ -52,8 +52,9 @@ public class BoofCPPStrict {
         BOverrideFactoryThresholdBinary.globalEntropy = NativeGlobalBinaryFilter::entropy;
         BOverrideFactoryThresholdBinary.blockMinMax = NativeBlockMinMax::new;
         BOverrideFactoryThresholdBinary.blockMean = NativeBlockMean::new;
-        BOverrideFactoryThresholdBinary.blockOtsu = NativeBlockOtsu::new;
+        BOverrideFactoryThresholdBinary.blockOtsu = NativeBlockOtsu::create;
         BOverrideFactoryThresholdBinary.localMean = NativeLocalMean::new;
+        BOverrideFactoryThresholdBinary.localGaussian = NativeLocalGaussian::new;
 
         BOverrideBlurImageOps.mean = new NativeImageBlurOps();
         BOverrideBlurImageOps.gaussian = new NativeImageBlurOps();

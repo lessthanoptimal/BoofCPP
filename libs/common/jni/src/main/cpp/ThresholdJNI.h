@@ -25,17 +25,28 @@ using ThresholdTypes = GrayTypeList<boofcv::U8, boofcv::F32>;
 using GlobalThresholdTypes = GrayTypeList<boofcv::U8, boofcv::U16, boofcv::S16, boofcv::S32, boofcv::F32,
         boofcv::F64>;
 
+/// Pixel types of BoofCV's local mean and Gaussian thresholds
+using LocalThresholdTypes = GrayTypeList<boofcv::U8, boofcv::U16, boofcv::F32>;
+
+/// Calls f(filter) with the native filter of a Java NativeThresholdBase, as a Filter<E>* for its input's pixel type E,
+/// one of 'Types'
+template<template<class> class Filter, class Types, class F>
+void with_threshold_filter( JNIEnv* env, jobject obj, F f ) {
+    const NativeBaseFields& fields = NativeBaseFields::get(env);
+    jlong nativePtr = env->GetLongField(obj, fields.nativePtr);
+    with_gray_type(Types{}, env->GetIntField(obj, fields.grayType), [&]( auto* tag ) {
+        f((Filter<std::remove_pointer_t<decltype(tag)>>*)nativePtr);
+    });
+}
+
 /// Thresholds an input image of one of 'Types' into a U8 binary image, using the native filter of a Java
 /// NativeThresholdBase. Filter<E> is the filter's class for pixel type E, and process(filter, input, output) applies
 /// it. C++ exceptions become Java exceptions
 template<template<class> class Filter, class Types = ThresholdTypes, class Process>
 void threshold_process( JNIEnv* env, jobject obj, jobject jinput, jobject joutput, Process process ) {
     jni_call(env, [&] {
-        const NativeBaseFields& fields = NativeBaseFields::get(env);
-        jlong nativePtr = env->GetLongField(obj, fields.nativePtr);
-        with_gray_type(Types{}, env->GetIntField(obj, fields.grayType), [&]( auto* tag ) {
-            using E = std::remove_pointer_t<decltype(tag)>;
-            threshold_images<Filter, E>((Filter<E>*)nativePtr, env, jinput, joutput, process);
+        with_threshold_filter<Filter, Types>(env, obj, [&]( auto* filter ) {
+            threshold_images<Filter>(filter, env, jinput, joutput, process);
         });
     });
 }
@@ -56,11 +67,7 @@ void threshold_create( JNIEnv* env, jobject obj, Args... args ) {
 template<template<class> class Filter, class Types>
 void threshold_destroy( JNIEnv* env, jobject obj ) {
     jni_call(env, [&] {
-        const NativeBaseFields& fields = NativeBaseFields::get(env);
-        jlong nativePtr = env->GetLongField(obj, fields.nativePtr);
-        with_gray_type(Types{}, env->GetIntField(obj, fields.grayType), [&]( auto* tag ) {
-            delete (Filter<std::remove_pointer_t<decltype(tag)>>*)nativePtr;
-        });
+        with_threshold_filter<Filter, Types>(env, obj, []( auto* filter ) { delete filter; });
     });
 }
 

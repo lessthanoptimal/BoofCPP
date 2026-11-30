@@ -232,6 +232,35 @@ class LocalMeanBinaryFilterTest : public boofcv::BoofCPPTest {};
 TEST_F(LocalMeanBinaryFilterTest, naive) { threshold_checks::local_mean_naive(rng); }
 TEST_F(LocalMeanBinaryFilterTest, zero_radius_U8) { threshold_checks::local_mean_zero_radius<U8>(); }
 TEST_F(LocalMeanBinaryFilterTest, zero_radius_F32) { threshold_checks::local_mean_zero_radius<F32>(); }
+TEST_F(LocalMeanBinaryFilterTest, zero_radius_U16) { threshold_checks::local_mean_zero_radius<U16>(); }
+
+namespace {
+    /// localGaussian() is the threshold of each pixel with the Gaussian blur of the image, of a sub-image
+    template<class E>
+    void check_local_gaussian( std::mt19937& rng ) {
+        using K = typename TypeInfo<E>::signed_type;
+        Gray<E> parent(40, 35);
+        ImageMiscOps::fill_uniform(parent, (E)0, (E)200, rng);
+        Gray<E> input = parent.makeSubimage(3, 2, 33, 30);
+        const Kernel1D<K> kernel(2, {(K)1, (K)3, (K)5, (K)3, (K)1});
+        Gray<E> blurred, storage, storage1, storage2;
+        BlurImageOps::gaussian(input, blurred, kernel, kernel, storage);
+        for (bool down : {true, false}) {
+            Gray<U8> expected(input.width, input.height), found;
+            ThresholdOps::threshold_local(input, blurred, 0.95f, down, expected);
+            LocalGaussianBinaryFilter<E> alg(ConfigLength::fixed(5), 0.95f, down);
+            alg.method.kernel = kernel;
+            alg.process(input, found);
+            check_identical(expected, found, "down=" + std::to_string(down));
+        }
+    }
+}
+
+class LocalGaussianBinaryFilterTest : public boofcv::BoofCPPTest {};
+
+TEST_F(LocalGaussianBinaryFilterTest, threshold_of_blur_U8) { check_local_gaussian<U8>(rng); }
+TEST_F(LocalGaussianBinaryFilterTest, threshold_of_blur_U16) { check_local_gaussian<U16>(rng); }
+TEST_F(LocalGaussianBinaryFilterTest, threshold_of_blur_F32) { check_local_gaussian<F32>(rng); }
 
 TEST_F(ThresholdOpsTest, computeOtsu) {
     // This is intentionally omitted and is handled by comparing it to Java

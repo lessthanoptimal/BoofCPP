@@ -19,7 +19,7 @@ public class TestNativeLocalMean extends NativeLocalMeanChecks {
     }
 
     public TestNativeLocalMean() {
-        super(NativeLocalMean::new, GrayU8.class, GrayF32.class);
+        super(NativeLocalMean::new, NativeThresholdBase.LOCAL_TYPES);
     }
 
     /// Runs the _MT code with more than one thread. Only U8, since every type goes through the same switch
