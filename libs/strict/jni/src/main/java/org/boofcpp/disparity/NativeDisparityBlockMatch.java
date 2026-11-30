@@ -8,14 +8,12 @@ import boofcv.factory.disparity.ConfigDisparityBM;
 import boofcv.struct.image.GrayF32;
 import boofcv.struct.image.GrayF64;
 import boofcv.struct.image.GrayS16;
-import boofcv.struct.image.GrayS32;
-import boofcv.struct.image.GrayS64;
-import boofcv.struct.image.GrayS8;
 import boofcv.struct.image.GrayU16;
 import boofcv.struct.image.GrayU8;
 import boofcv.struct.image.ImageGray;
 import boofcv.struct.image.ImageType;
 import org.boofcpp.BoofCPPStrict;
+import org.boofcpp.GrayTypes;
 
 /// Native stereo block matching, a replacement for BoofCV's WrapBaseBlockMatch. Use [#isSupported] to see
 /// if a configuration can be computed natively.
@@ -50,7 +48,7 @@ public class NativeDisparityBlockMatch<T extends ImageGray<T>, DI extends ImageG
         this.disparityMin = config.disparityMin;
         this.disparityRange = config.disparityRange;
         this.radiusY = config.regionRadiusY;
-        nativeinit(config, inputTypeCode(imageType));
+        nativeinit(config, GrayTypes.code(imageType));
         setScoreEnabled(config.saveScore);
     }
 
@@ -68,7 +66,7 @@ public class NativeDisparityBlockMatch<T extends ImageGray<T>, DI extends ImageG
     /// SSD: GrayU8, GrayU16, GrayS16 and GrayF32. Census: GrayU8, GrayU16 and GrayF32. ZSSD and NCC: any gray type,
     /// except that NCC can't normalize GrayF64
     public static boolean isSupported( ConfigDisparityBM config, Class<?> imageType ) {
-        if (inputTypeCode(imageType) < 0)
+        if (GrayTypes.code(imageType) < 0)
             return false;
         switch (config.errorType) {
             case SAD:
@@ -85,19 +83,6 @@ public class NativeDisparityBlockMatch<T extends ImageGray<T>, DI extends ImageG
                 return false;
         }
     }
-
-    /// The native code's number for a gray image type, or -1 if it isn't one
-    static int inputTypeCode( Class<?> imageType ) {
-        for (int i = 0; i < INPUT_TYPES.length; i++) {
-            if (INPUT_TYPES[i] == imageType)
-                return i;
-        }
-        return -1;
-    }
-
-    /// Gray image types in the order of the native code's InputType
-    private static final Class<?>[] INPUT_TYPES = {GrayU8.class, GrayS8.class, GrayU16.class, GrayS16.class,
-            GrayS32.class, GrayS64.class, GrayF32.class, GrayF64.class};
 
     @Override public void process( T imageLeft, T imageRight ) {
         InputSanityCheck.checkSameShape(imageLeft, imageRight);

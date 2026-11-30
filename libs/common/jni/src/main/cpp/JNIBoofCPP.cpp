@@ -239,6 +239,7 @@ const NativeBaseFields& NativeBaseFields::get( JNIEnv* env ) {
         NativeBaseFields f{};
         f.nativePtr = safe_GetFieldID(env, cls, "nativePtr", "J");
         f.isInteger = safe_GetFieldID(env, cls, "isInteger", "Z");
+        f.grayType = safe_GetFieldID(env, cls, "grayType", "I");
         f.inputBits = safe_GetFieldID(env, cls, "inputBits", "I");
         f.outputBits = safe_GetFieldID(env, cls, "outputBits", "I");
         return f;
