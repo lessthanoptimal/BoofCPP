@@ -19,7 +19,7 @@ import org.boofcpp.misc.NativeAverageDownSampleOps;
 import org.boofcpp.threshold.NativeBlockMean;
 import org.boofcpp.threshold.NativeBlockMinMax;
 import org.boofcpp.threshold.NativeBlockOtsu;
-import org.boofcpp.threshold.NativeGlobalOtsu;
+import org.boofcpp.threshold.NativeGlobalBinaryFilter;
 import org.boofcpp.threshold.NativeLocalMean;
 import org.boofcpp.transform.NativeCensusTransform;
 
@@ -34,7 +34,7 @@ public class Accuracy {
                         GrayF64.class),
                 new CensusAccuracy(new NativeCensusTransform<>(), GrayU8.class, GrayU16.class, GrayF32.class),
                 new DisparityAccuracy(NativeDisparityBlockMatch::create, GrayU8.class, GrayF32.class),
-                new ThresholdAccuracy(NativeGlobalOtsu::new, NativeLocalMean::new, NativeBlockMean::new,
+                new ThresholdAccuracy(NativeGlobalBinaryFilter::otsu, NativeLocalMean::new, NativeBlockMean::new,
                         NativeBlockOtsu::new, NativeBlockMinMax::new, GrayU8.class, GrayF32.class));
     }
 }

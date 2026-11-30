@@ -3,6 +3,7 @@ package org.boofcpp.testing;
 import boofcv.abst.filter.binary.InputToBinary;
 import boofcv.factory.filter.binary.BOverrideFactoryThresholdBinary;
 import boofcv.factory.filter.binary.FactoryThresholdBinary;
+import boofcv.struct.image.ImageGray;
 import org.junit.jupiter.api.Test;
 
 /// Checks of a variant's global fixed threshold, shared by every variant. A variant's test class extends this and passes
@@ -17,18 +18,22 @@ public abstract class NativeGlobalFixedChecks extends ThresholdChecks {
     }
 
     @Override protected InputToBinary create( Class type ) {
-        return hook.handle(10, true, type);
+        return hook.handle(125.5, true, type);
     }
 
-    /// Thresholds which are fractional and outside the pixel range
+    @Override protected InputToBinary createBoofCV( Class type ) {
+        return FactoryThresholdBinary.globalFixed(125.5, true, type);
+    }
+
+    /// A fraction, which is truncated, thresholds below the pixel range and at its maximum, which fill the output, and
+    /// NaN, which Java's (int) cast makes 0
     @Test public void compareToBoofCV() {
-        forEachInput(input -> {
-            for (double threshold : new double[]{125, 125.5, -1, 0, 255, 300}) {
-                for (boolean down : new boolean[]{true, false}) {
-                    compare(input, () -> hook.handle(threshold, down, input.getClass()),
-                            () -> FactoryThresholdBinary.globalFixed(threshold, down, input.getClass()));
-                }
+        ImageGray input = input(fullPassType());
+        for (double threshold : new double[]{125.5, -1, 255, Double.NaN}) {
+            for (boolean down : new boolean[]{true, false}) {
+                compare(input, () -> hook.handle(threshold, down, input.getClass()),
+                        () -> FactoryThresholdBinary.globalFixed(threshold, down, input.getClass()));
             }
-        });
+        }
     }
 }

@@ -3,7 +3,7 @@ package org.boofcpp.testing;
 import boofcv.abst.filter.binary.InputToBinary;
 import boofcv.factory.filter.binary.BOverrideFactoryThresholdBinary;
 import boofcv.factory.filter.binary.FactoryThresholdBinary;
-import boofcv.struct.ConfigLength;
+import boofcv.struct.image.ImageGray;
 import org.junit.jupiter.api.Test;
 
 /// Checks of a variant's block Otsu threshold, shared by every variant. A variant's test class extends this and passes
@@ -18,22 +18,24 @@ public abstract class NativeBlockOtsuChecks extends ThresholdChecks {
     }
 
     @Override protected InputToBinary create( Class type ) {
-        return hook.handle(false, ConfigLength.fixed(5), 0.1, 1.0, true, true, type);
+        return hook.handle(false, REGION, 0.05, 0.95, true, true, type);
     }
 
+    @Override protected InputToBinary createBoofCV( Class type ) {
+        return FactoryThresholdBinary.blockOtsu(REGION, 0.95, true, true, false, 0.05, type);
+    }
+
+    /// Both directions, thresholds from the 3x3 local blocks or the block alone, and both Otsu variants
     @Test public void compareToBoofCV() {
-        forEachInput(input -> {
-            for (ConfigLength width : NativeBlockMeanChecks.WIDTHS) {
-                for (boolean down : new boolean[]{true, false}) {
-                    for (boolean local : new boolean[]{true, false}) {
-                        for (boolean otsu2 : new boolean[]{true, false}) {
-                            compare(input, () -> hook.handle(otsu2, width, 0.05, 0.95, down, local, input.getClass()),
-                                    () -> FactoryThresholdBinary.blockOtsu(width, 0.95, down, local, otsu2, 0.05,
-                                            input.getClass()));
-                        }
-                    }
+        ImageGray input = input(fullPassType());
+        for (boolean down : new boolean[]{true, false}) {
+            for (boolean local : new boolean[]{true, false}) {
+                for (boolean otsu2 : new boolean[]{true, false}) {
+                    compare(input, () -> hook.handle(otsu2, REGION, 0.05, 0.95, down, local, input.getClass()),
+                            () -> FactoryThresholdBinary.blockOtsu(REGION, 0.95, down, local, otsu2, 0.05,
+                                    input.getClass()));
                 }
             }
-        });
+        }
     }
 }

@@ -51,20 +51,21 @@ namespace boofcv {
         }
 
         /// Histogram of pixel values. Bin i counts pixels equal to minValue + i, where minValue can be outside the
-        /// pixel type's range. Throws std::out_of_range if a pixel doesn't have a bin. For unsigned integers. U8 uses
-        /// histogram_U8(). The others avoid a branch per pixel:
+        /// pixel type's range. Throws std::out_of_range if a pixel doesn't have a bin. For integers of up to 32 bits.
+        /// U8 uses histogram_U8(). The others avoid a branch per pixel:
         ///
         ///     for each pixel:  guarded[min(value - minValue, size)]++, where values below minValue wrap past size
         ///     throw if guarded[size] isn't 0
-        template<class T, std::enable_if_t<std::is_integral_v<T> && std::is_unsigned_v<T>, int> = 0>
+        template<class T, std::enable_if_t<std::is_integral_v<T> && sizeof(T) <= 4, int> = 0>
         static void histogram( const Gray<T>& input , int32_t minValue , GrowArray<uint32_t>& histogram ) {
             if constexpr (std::is_same_v<T, U8>) {
                 histogram_U8(input, minValue, histogram);
                 return;
             }
-            // Unsigned 32-bit arithmetic gives value - minValue for every bin, and pixels below minValue wrap around
-            // to values past the histogram
-            using W = std::common_type_t<uint32_t, T>;
+            // Unsigned 32-bit arithmetic gives value - minValue for every bin of an unsigned type, and 64-bit for a
+            // signed one. Pixels below minValue wrap around to values past the histogram
+            using W = std::conditional_t<std::is_unsigned_v<T>, std::common_type_t<uint32_t, T>, uint64_t>;
+            using D = std::conditional_t<std::is_unsigned_v<T>, W, int64_t>;
             const uint32_t size = histogram.size;
             std::vector<uint32_t> guarded(size + 1, 0);
 
@@ -73,7 +74,7 @@ namespace boofcv {
                 uint32_t end = index + input.width;
 
                 for( ; index < end; index++ ) {
-                    W offset = static_cast<W>(input.data[index]) - static_cast<W>(minValue);
+                    W offset = static_cast<W>(static_cast<D>(input.data[index]) - static_cast<D>(minValue));
                     guarded[static_cast<uint32_t>(std::min(offset, static_cast<W>(size)))]++;
                 }
             }

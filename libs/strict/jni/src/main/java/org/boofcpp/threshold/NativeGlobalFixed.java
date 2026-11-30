@@ -10,7 +10,7 @@ import boofcv.struct.image.ImageGray;
 public class NativeGlobalFixed<T extends ImageGray<T>> extends NativeThresholdBase<T>
 {
     public NativeGlobalFixed(double threshold, boolean down, Class<T> inputType ) {
-        super(inputType);
+        super(inputType, GLOBAL_TYPES);
         nativeinit(threshold,down);
     }
 

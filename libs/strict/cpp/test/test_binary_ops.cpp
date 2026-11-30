@@ -1,4 +1,5 @@
 #include "gtest/gtest.h"
+#include <cmath>
 #include <random>
 #include <vector>
 #include "testing_utils.h"
@@ -195,6 +196,28 @@ void check_threshold_local() {
 TEST_F(ThresholdOpsTest, threshold_local_U8) { check_threshold_local<U8>(); }
 TEST_F(ThresholdOpsTest, threshold_local_F32) { check_threshold_local<F32>(); }
 
+/// Integer images: the threshold is cast to int as Java does, so NaN is 0 and values beyond int saturate. F64 keeps the
+/// threshold's precision
+TEST_F(ThresholdOpsTest, threshold_double_java_cast) {
+    Gray<S32> img(5, 1);
+    const S32 values[] = {std::numeric_limits<S32>::min(), -1, 0, 1, std::numeric_limits<S32>::max()};
+    for (uint32_t x = 0; x < 5; x++) img.at(x, 0) = values[x];
+    Gray<U8> found;
+    for (double t : {std::numeric_limits<double>::quiet_NaN(), 1e20, -1e20, 0.5, -0.5, 2147483647.0}) {
+        for (bool down : {true, false}) {
+            ThresholdOps::threshold_double(img, t, down, found);
+            const int64_t ti = java_int(t);
+            for (uint32_t x = 0; x < 5; x++)
+                ASSERT_EQ(down ? values[x] <= ti : values[x] > ti, found.at(x, 0)) << "t=" << t << " down=" << down;
+        }
+    }
+
+    Gray<F64> f64(1, 1);
+    f64.at(0, 0) = 0.1000000001;
+    ThresholdOps::threshold_double(f64, 0.1, true, found);
+    ASSERT_EQ(0, found.at(0, 0));
+}
+
 class GlobalOtsuBinaryFilterTest : public boofcv::BoofCPPTest {};
 
 TEST_F(GlobalOtsuBinaryFilterTest, scale) { threshold_checks::global_otsu_scale(); }
@@ -264,6 +287,91 @@ TEST_F(ComputeOtsuNonEmptyTest, same_as_ComputeOtsu) {
                                 ASSERT_EQ(expected.variance, found.variance);
                             }
             }
+        }
+    }
+}
+
+namespace {
+    /// BoofCV's GThresholdImageOps.computeEntropy(histogram, length, totalPixels), line by line
+    uint32_t entropy_reference( const GrowArray<uint32_t>& histogram, uint32_t total ) {
+        const uint32_t length = histogram.size;
+        std::vector<double> p(length);
+        for (uint32_t i = 0; i < length; i++) {
+            uint32_t h = histogram.data[i];
+            if (h == 0) {
+                p[i] = 0;
+            } else {
+                p[i] = h/(double)total;
+                p[i] *= std::log(p[i]);
+            }
+        }
+        double best_score = 0;
+        uint32_t best_index = 0;
+        uint32_t count_f = 0;
+        for (uint32_t i = 0; i < length; i++) {
+            count_f += histogram.data[i];
+            double sum_f = count_f/(double)total;
+            if (sum_f == 0 || sum_f == 1.0)
+                continue;
+            double sum_b = 1.0 - sum_f;
+            double ha = 0;
+            for (uint32_t j = 0; j <= i; j++)
+                ha += p[j];
+            ha /= sum_f;
+            double hb = 0;
+            for (uint32_t j = i + 1; j < length; j++)
+                hb += p[j];
+            hb /= sum_b;
+            double entropy = std::log(sum_f) + std::log(sum_b) - ha - hb;
+            if (entropy > best_score) {
+                best_score = entropy;
+                best_index = i;
+            }
+        }
+        return best_index;
+    }
+}
+
+class ComputeEntropyTest : public boofcv::BoofCPPTest {};
+
+/// Same threshold as BoofCV's loop over every bin, on random histograms, sparse and dense, and with every pixel in
+/// one bin
+TEST_F(ComputeEntropyTest, same_as_every_bin) {
+    for (uint32_t length : {1u, 2u, 10u, 256u, 1000u}) {
+        for (double fill : {0.0, 0.02, 0.3, 1.0}) {
+            for (int trial = 0; trial < 20; trial++) {
+                GrowArray<uint32_t> histogram(length);
+                uint32_t total = 0;
+                for (uint32_t i = 0; i < length; i++) {
+                    histogram[i] = std::uniform_real_distribution<double>(0, 1)(rng) < fill ? rng()%1000 : 0;
+                    total += histogram[i];
+                }
+                ASSERT_EQ(entropy_reference(histogram, total), ThresholdOps::computeEntropy(histogram, total));
+            }
+        }
+        GrowArray<uint32_t> one(length);
+        for (uint32_t i = 0; i < length; i++)
+            one[i] = 0;
+        one[length/2] = 50;
+        ASSERT_EQ(entropy_reference(one, 50), ThresholdOps::computeEntropy(one, 50));
+    }
+}
+
+class GlobalEntropyBinaryFilterTest : public boofcv::BoofCPPTest {};
+
+/// The entropy threshold, a histogram index, offset by min_value and scaled. The rest of GlobalBinaryFilter is
+/// tested through GlobalOtsuBinaryFilter
+TEST_F(GlobalEntropyBinaryFilterTest, offset_and_scale) {
+    Gray<U8> img(20, 10);
+    for (uint32_t i = 0; i < img.total_pixels(); i++) img.data[i] = static_cast<U8>(20 + (i*37)%181);
+    Gray<U8> found, expected;
+    double entropy = ThresholdOps::computeEntropy(img, 20, 200) + 20.0;
+    for (double scale : {1.0, 0.8}) {
+        for (bool down : {true, false}) {
+            GlobalEntropyBinaryFilter<U8> alg(20, 200, down, scale);
+            alg.process(img, found);
+            ThresholdOps::threshold_double(img, entropy*(down ? scale : 1.0/scale), down, expected);
+            check_identical(expected, found, "scale=" + std::to_string(scale) + " down=" + std::to_string(down));
         }
     }
 }

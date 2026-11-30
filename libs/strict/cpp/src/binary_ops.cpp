@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <cmath>
 #include <stdexcept>
 #include <vector>
 
@@ -203,6 +204,47 @@ void boofcv::ComputeOtsu::computeOtsu2(const GrowArray<uint32_t>&histogram , uin
 }
 
 namespace boofcv {
+    uint32_t ThresholdOps::computeEntropy( const GrowArray<uint32_t>& histogram, uint32_t total_pixels ) {
+        // p[i]*ln(p[i]) of each non-empty bin, as BoofCV computes it
+        std::vector<uint32_t> bins;
+        std::vector<double> p;
+        for (uint32_t i = 0; i < histogram.size; i++) {
+            if (histogram.data[i] == 0)
+                continue;
+            double pi = histogram.data[i]/(double)total_pixels;
+            bins.push_back(i);
+            p.push_back(pi*std::log(pi));
+        }
+
+        double best_score = 0;
+        uint32_t best_index = 0;
+        uint32_t count_f = 0;
+        // BoofCV sums HA from the first bin for each threshold. Adding in the same order gives the same sums
+        double sum_ha = 0;
+
+        for (size_t k = 0; k < bins.size(); k++) {
+            count_f += histogram.data[bins[k]];
+            sum_ha += p[k];
+            double sum_f = count_f/(double)total_pixels;
+            if (sum_f == 0 || sum_f == 1.0)
+                continue;
+            double sum_b = 1.0 - sum_f;
+
+            double ha = sum_ha/sum_f;
+            double hb = 0;
+            for (size_t j = k + 1; j < bins.size(); j++)
+                hb += p[j];
+            hb /= sum_b;
+
+            double entropy = std::log(sum_f) + std::log(sum_b) - ha - hb;
+            if (entropy > best_score) {
+                best_score = entropy;
+                best_index = bins[k];
+            }
+        }
+        return best_index;
+    }
+
     void ComputeOtsuNonEmpty::compute( const uint32_t* bins, const uint32_t* counts, uint32_t n, uint32_t length,
                                        uint32_t totalPixels ) {
         // Same arithmetic as ComputeOtsu::computeOtsu() and computeOtsu2()

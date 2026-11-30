@@ -48,7 +48,8 @@ public class BoofCPPStrict {
     public static void initialize() {
         NativeLoader.checkCommit("strict", nativeBuildInfo());
         BOverrideFactoryThresholdBinary.globalFixed = NativeGlobalFixed::new;
-        BOverrideFactoryThresholdBinary.globalOtsu = NativeGlobalOtsu::new;
+        BOverrideFactoryThresholdBinary.globalOtsu = NativeGlobalBinaryFilter::otsu;
+        BOverrideFactoryThresholdBinary.globalEntropy = NativeGlobalBinaryFilter::entropy;
         BOverrideFactoryThresholdBinary.blockMinMax = NativeBlockMinMax::new;
         BOverrideFactoryThresholdBinary.blockMean = NativeBlockMean::new;
         BOverrideFactoryThresholdBinary.blockOtsu = NativeBlockOtsu::new;
