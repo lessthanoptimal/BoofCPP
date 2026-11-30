@@ -15,9 +15,6 @@
 namespace disparity_jni {
     using namespace boofcv;
 
-    /// Input image types, the codes NativeDisparityBlockMatch passes to nativeinit()
-    enum class InputType { U8 = 0, S8, U16, S16, S32, S64, F32, F64 };
-
     /// Block matching with the input and disparity types that were configured
     struct BlockMatch {
         virtual ~BlockMatch() = default;
@@ -73,19 +70,14 @@ namespace disparity_jni {
         return std::make_unique<TypedBlockMatch<E, U8>>(Factory::template block_match<E, U8>(config));
     }
 
+    /// Creates the algorithm with 'Factory' for the input type numbered 'gray_type' by org.boofcpp.GrayTypes
     template<class Factory>
-    std::unique_ptr<BlockMatch> create( const ConfigDisparityBM& config, InputType type ) {
-        switch (type) {
-            case InputType::U8: return create<Factory, U8>(config);
-            case InputType::S8: return create<Factory, S8>(config);
-            case InputType::U16: return create<Factory, U16>(config);
-            case InputType::S16: return create<Factory, S16>(config);
-            case InputType::S32: return create<Factory, S32>(config);
-            case InputType::S64: return create<Factory, S64>(config);
-            case InputType::F32: return create<Factory, F32>(config);
-            case InputType::F64: return create<Factory, F64>(config);
-        }
-        throw std::invalid_argument("Unknown input image type");
+    std::unique_ptr<BlockMatch> create( const ConfigDisparityBM& config, jint gray_type ) {
+        std::unique_ptr<BlockMatch> alg;
+        with_gray_type(AllGrayTypes{}, gray_type, [&]( auto* tag ) {
+            alg = create<Factory, std::remove_pointer_t<decltype(tag)>>(config);
+        });
+        return alg;
     }
 
     /// Creates the single threaded algorithm with 'Factory' and the concurrent one with 'Factory_MT'
@@ -93,8 +85,8 @@ namespace disparity_jni {
     NativeBlockMatch* create( JNIEnv* env, jobject jconfig, jint image_type ) {
         ConfigDisparityBM config = config_from_java<ConfigDisparityBM>(env, jconfig);
         auto alg = std::make_unique<NativeBlockMatch>();
-        alg->single = create<Factory>(config, (InputType)image_type);
-        alg->concurrent = create<Factory_MT>(config, (InputType)image_type);
+        alg->single = create<Factory>(config, image_type);
+        alg->concurrent = create<Factory_MT>(config, image_type);
         return alg.release();
     }
 

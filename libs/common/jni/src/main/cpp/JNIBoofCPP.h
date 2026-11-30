@@ -174,10 +174,45 @@ jfieldID class_field_id( JNIEnv* env, jobject obj, const char* name, const char*
 
 /// Field IDs of org.boofcpp.NativeBase, looked up on the first call
 struct NativeBaseFields {
-    jfieldID nativePtr, isInteger, inputBits, outputBits;
+    jfieldID nativePtr, isInteger, grayType, inputBits, outputBits;
 
     static const NativeBaseFields& get( JNIEnv* env );
 };
+
+/// Number of a gray image's pixel type, as org.boofcpp.GrayTypes numbers them
+template<class E>
+constexpr jint gray_type() {
+    using namespace boofcv;
+    if constexpr (std::is_same<E, U8>::value) return 0;
+    else if constexpr (std::is_same<E, S8>::value) return 1;
+    else if constexpr (std::is_same<E, U16>::value) return 2;
+    else if constexpr (std::is_same<E, S16>::value) return 3;
+    else if constexpr (std::is_same<E, S32>::value) return 4;
+    else if constexpr (std::is_same<E, S64>::value) return 5;
+    else if constexpr (std::is_same<E, F32>::value) return 6;
+    else {
+        static_assert(std::is_same<E, F64>::value, "Not a gray pixel type");
+        return 7;
+    }
+}
+
+/// Pixel types a JNI function supports, for with_gray_type()
+template<class... E>
+struct GrayTypeList {};
+
+/// Every gray pixel type, in org.boofcpp.GrayTypes' order
+using AllGrayTypes = GrayTypeList<boofcv::U8, boofcv::S8, boofcv::U16, boofcv::S16, boofcv::S32, boofcv::S64,
+        boofcv::F32, boofcv::F64>;
+
+/// Calls f((E*)nullptr), where E is the pixel type numbered 'code' by org.boofcpp.GrayTypes. Throws
+/// std::invalid_argument if it isn't one of 'Types'
+template<class... Types, class F>
+void with_gray_type( GrayTypeList<Types...>, jint code, F f ) {
+    bool found = false;
+    ((!found && gray_type<Types>() == code ? (f((Types*)nullptr), found = true) : false), ...);
+    if (!found)
+        throw std::invalid_argument("Unsupported image type");
+}
 
 /// Java signature of a configuration that's a field inside another configuration. Specialize it when needed
 template<class C>
