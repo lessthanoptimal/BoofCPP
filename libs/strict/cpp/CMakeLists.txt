@@ -27,6 +27,7 @@ if (test)
         # then go through the list and remove test/ and .cpp
 
     list(APPEND TestList test_average_down_sample)
+    list(APPEND TestList test_average_down_sample_mt)
     list(APPEND TestList test_binary_ops)
     list(APPEND TestList test_binary_ops_mt)
     list(APPEND TestList test_census_transform)

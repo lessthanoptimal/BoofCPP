@@ -104,6 +104,13 @@ namespace boofcv {
         /// border_mean(). The regions are the same for every row, so they're found once, and 4 rows are summed at once
         template<class E>
         static void horizontal( const Gray<E>& input, bool centered, Gray<middle_type<E>>& output ) {
+            horizontal_rows(input, centered, output, 0, output.height);
+        }
+
+        /// Output rows y_begin to y_end - 1 of horizontal(), after the same checks of the images
+        template<class E>
+        static void horizontal_rows( const Gray<E>& input, bool centered, Gray<middle_type<E>>& output,
+                                     uint32_t y_begin, uint32_t y_end ) {
             typedef middle_type<E> F;
             if (output.width == 0 || input.width < output.width || input.height != output.height)
                 throw std::invalid_argument("Output must have the same height and be no wider than the input");
@@ -117,11 +124,11 @@ namespace boofcv {
                 throw std::invalid_argument("Output is too narrow for centered regions");
 
             const std::vector<Region> regions = inner_regions(border0, border1, offset, scale);
-            uint32_t y = 0;
-            for (; y + 4 <= output.height; y += 4)
-                horizontal_rows<4, E, F>(input, output, y, regions.data(), centered, offset, scale);
-            for (; y < output.height; y++)
-                horizontal_rows<1, E, F>(input, output, y, regions.data(), centered, offset, scale);
+            uint32_t y = y_begin;
+            for (; y + 4 <= y_end; y += 4)
+                horizontal_group<4, E, F>(input, output, y, regions.data(), centered, offset, scale);
+            for (; y < y_end; y++)
+                horizontal_group<1, E, F>(input, output, y, regions.data(), centered, offset, scale);
         }
 
         /// Down samples along the y-axis only. BoofCV's AverageDownSampleOps.vertical(). The input is the
@@ -130,6 +137,13 @@ namespace boofcv {
         /// nearest value
         template<class F, class E>
         static void vertical( const Gray<F>& input, bool centered, Gray<E>& output ) {
+            vertical_rows(input, centered, output, 0, output.height);
+        }
+
+        /// Output rows y_begin to y_end - 1 of vertical(), after the same checks of the images
+        template<class F, class E>
+        static void vertical_rows( const Gray<F>& input, bool centered, Gray<E>& output, uint32_t y_begin,
+                                   uint32_t y_end ) {
             static_assert(std::is_same<F, middle_type<E>>::value, "Input must be the output of horizontal()");
             if (output.height == 0 || input.height < output.height || input.width != output.width)
                 throw std::invalid_argument("Output must have the same width and be no taller than the input");
@@ -142,7 +156,7 @@ namespace boofcv {
             // integer outputs are summed here, floats are summed in the output
             std::vector<F> work(std::is_same<E, F>::value ? 0 : output.width);
 
-            for (uint32_t y = 0; y < output.height; y++) {
+            for (uint32_t y = y_begin; y < y_end; y++) {
                 F* sums;
                 if constexpr (std::is_same<E, F>::value)
                     sums = &output.data[output.offset + y*output.stride];
@@ -466,8 +480,8 @@ namespace boofcv {
         /// Output rows y to y + R - 1 of horizontal(). The rows' sums don't depend on each other, so they're computed
         /// at the same time
         template<uint32_t R, class E, class F>
-        static void horizontal_rows( const Gray<E>& input, Gray<F>& output, uint32_t y, const Region* regions,
-                                     bool centered, float offset, float scale ) {
+        static void horizontal_group( const Gray<E>& input, Gray<F>& output, uint32_t y, const Region* regions,
+                                      bool centered, float offset, float scale ) {
             const uint32_t border0 = centered ? 1 : 0;
             const uint32_t border1 = upper_border(input.width, output.width, offset, scale);
             const E* rows[R];

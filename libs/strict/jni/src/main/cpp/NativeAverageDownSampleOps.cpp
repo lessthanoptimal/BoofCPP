@@ -1,10 +1,21 @@
 #include <jni.h>
-#include "boofcv/average_down_sample.h"
+#include <type_traits>
+#include "boofcv/average_down_sample_mt.h"
 #include "JNIBoofCPP.h"
 
 using namespace boofcv;
 
 namespace {
+    /// Calls f((Ops*)nullptr) with AverageDownSampleOps_MT when BoofConcurrency::max_threads() > 1, otherwise
+    /// AverageDownSampleOps
+    template<class F>
+    void with_ops( F f ) {
+        if (BoofConcurrency::max_threads() > 1)
+            f((AverageDownSampleOps_MT*)nullptr);
+        else
+            f((AverageDownSampleOps*)nullptr);
+    }
+
     /// Calls func(input, output) with the pixels of the Java gray images. No JNI calls are allowed in 'func' since
     /// the arrays are held as critical arrays
     template<class A, class B, class Func>
@@ -29,7 +40,9 @@ namespace {
             if (output.width != AverageDownSampleOps::down_sample_size(input.width, (uint32_t)width) ||
                 output.height != AverageDownSampleOps::down_sample_size(input.height, (uint32_t)width))
                 throw invalid_argument("Output isn't the down sampled size");
-            AverageDownSampleOps::down(input, (uint32_t)width, output);
+            with_ops([&]( auto* ops ) {
+                std::remove_pointer_t<decltype(ops)>::down(input, (uint32_t)width, output);
+            });
         });
     }
 
@@ -48,14 +61,16 @@ namespace {
         output.image.data = (E*)output_data.data;
         middle.image.data = (F*)middle_data.data;
 
-        AverageDownSampleOps::down(input.image, centered, output.image, middle.image);
+        with_ops([&]( auto* ops ) {
+            std::remove_pointer_t<decltype(ops)>::down(input.image, centered, output.image, middle.image);
+        });
     }
 
     template<class E>
     void horizontal( JNIEnv* env, jobject jinput, jboolean centered, jobject joutput ) {
         typedef AverageDownSampleOps::middle_type<E> F;
         with_critical_images<E, F>(env, jinput, joutput, [&]( Gray<E>& input, Gray<F>& output ) {
-            AverageDownSampleOps::horizontal(input, centered, output);
+            with_ops([&]( auto* ops ) { std::remove_pointer_t<decltype(ops)>::horizontal(input, centered, output); });
         });
     }
 
@@ -63,7 +78,7 @@ namespace {
     void vertical( JNIEnv* env, jobject jinput, jboolean centered, jobject joutput ) {
         typedef AverageDownSampleOps::middle_type<E> F;
         with_critical_images<F, E>(env, jinput, joutput, [&]( Gray<F>& input, Gray<E>& output ) {
-            AverageDownSampleOps::vertical(input, centered, output);
+            with_ops([&]( auto* ops ) { std::remove_pointer_t<decltype(ops)>::vertical(input, centered, output); });
         });
     }
 }
