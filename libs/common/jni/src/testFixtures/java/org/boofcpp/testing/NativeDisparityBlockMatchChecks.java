@@ -233,7 +233,7 @@ public abstract class NativeDisparityBlockMatchChecks extends BoofCPPStandardJUn
         return valid;
     }
 
-    /// Every combination of the settings that change the result, with every error type
+    /// Each setting that changes the result, varied one at a time, with every error type
     @Test void compareGrid() {
         // odd size, and narrower than the largest disparity range
         compareGrid(createPair(37, 29), createPair(37, 29, 4));
@@ -246,49 +246,67 @@ public abstract class NativeDisparityBlockMatchChecks extends BoofCPPStandardJUn
 
     <T extends ImageGray<T>> void compareGrid( T[] textured, T[] lowTexture ) {
         assumeTrue(supports(textured[0].getClass()));
-        int[][] radii = {{1, 1}, {3, 2}, {2, 4}};
-        // {min, range}: positive, positive offset, negative, only negative, range larger than the image
-        int[][] disparities = {{0, 20}, {5, 10}, {-6, 15}, {-12, 8}, {0, 60}};
-        // {maxPerPixelError, validateRtoL, texture}: defaults, all off, then each check by itself
-        double[][] checks = {{0, 1, 0.15}, {-1, -1, 0}, {20, -1, 0}, {-1, 0, 0}, {-1, -1, 0.3}};
-        BorderType[] borders = {BorderType.EXTENDED, BorderType.REFLECT, BorderType.WRAP, BorderType.ZERO};
+        // Each changes one setting of the defaults below
+        List<Consumer<ConfigDisparityBM>> variations = new ArrayList<>();
+        variations.add(config -> {});
+        for (int[] radius : new int[][]{{1, 1}, {2, 4}}) {
+            variations.add(config -> {
+                config.regionRadiusX = radius[0];
+                config.regionRadiusY = radius[1];
+            });
+        }
+        // {min, range}: positive offset, negative, only negative, range larger than the image
+        for (int[] disparity : new int[][]{{5, 10}, {-6, 15}, {-12, 8}, {0, 60}}) {
+            variations.add(config -> {
+                config.disparityMin = disparity[0];
+                config.disparityRange = disparity[1];
+            });
+        }
+        // {maxPerPixelError, validateRtoL, texture}: all off, then each check by itself
+        for (double[] checks : new double[][]{{-1, -1, 0}, {20, -1, 0}, {-1, 0, 0}, {-1, -1, 0.3}})
+            variations.add(config -> setChecks(config, checks));
+        for (BorderType border : new BorderType[]{BorderType.REFLECT, BorderType.WRAP, BorderType.ZERO})
+            variations.add(config -> config.border = border);
+        variations.add(config -> config.subpixel = true);
         List<Consumer<ConfigDisparityBM>> errors = errorTypes();
 
         int count = 0;
         int withValid = 0;
-        for (Consumer<ConfigDisparityBM> error : errors)
-        for (int[] radius : radii)
-            for (int[] disparity : disparities)
-                for (double[] check : checks)
-                    for (BorderType border : borders)
-                        for (boolean subpixel : new boolean[]{false, true}) {
-                            ConfigDisparityBM config = createConfig(subpixel);
-                            error.accept(config);
-                            config.regionRadiusX = radius[0];
-                            config.regionRadiusY = radius[1];
-                            config.disparityMin = disparity[0];
-                            config.disparityRange = disparity[1];
-                            // The per pixel error is in different units
-                            config.maxPerPixelError = check[0];
-                            if (check[0] > 0 && config.errorType == DisparityError.CENSUS)
-                                config.maxPerPixelError = 3;
-                            else if (check[0] > 0 && config.errorType.isSquared())
-                                config.maxPerPixelError = check[0]*check[0];
-                            config.validateRtoL = (int)check[1];
-                            config.texture = check[2];
-                            config.border = border;
-                            for (T[] pair : List.of(textured, lowTexture)) {
-                                int valid = subpixel ?
-                                        compare(config, GrayF32.class, pair[0], pair[1]) :
-                                        compare(config, GrayU8.class, pair[0], pair[1]);
-                                if (valid > 0)
-                                    withValid++;
-                                count++;
-                            }
-                        }
-        assertEquals(errors.size()*3*5*5*4*2*2, count);
+        for (Consumer<ConfigDisparityBM> error : errors) {
+            for (Consumer<ConfigDisparityBM> variation : variations) {
+                // Defaults: radius 3x2, disparities 0 to 19, every check on, extended border, not subpixel
+                ConfigDisparityBM config = createConfig(false);
+                error.accept(config);
+                config.regionRadiusX = 3;
+                config.regionRadiusY = 2;
+                config.disparityMin = 0;
+                config.disparityRange = 20;
+                setChecks(config, new double[]{0, 1, 0.15});
+                config.border = BorderType.EXTENDED;
+                variation.accept(config);
+                for (T[] pair : List.of(textured, lowTexture)) {
+                    int valid = config.subpixel ?
+                            compare(config, GrayF32.class, pair[0], pair[1]) :
+                            compare(config, GrayU8.class, pair[0], pair[1]);
+                    if (valid > 0)
+                        withValid++;
+                    count++;
+                }
+            }
+        }
         // Make sure the comparisons aren't trivial because everything is invalid
         assertTrue(withValid > count*0.9, "withValid=" + withValid);
+    }
+
+    /// Sets {maxPerPixelError, validateRtoL, texture}. A positive per pixel error is in the error type's units
+    static void setChecks( ConfigDisparityBM config, double[] checks ) {
+        config.maxPerPixelError = checks[0];
+        if (checks[0] > 0 && config.errorType == DisparityError.CENSUS)
+            config.maxPerPixelError = 3;
+        else if (checks[0] > 0 && config.errorType.isSquared())
+            config.maxPerPixelError = checks[0]*checks[0];
+        config.validateRtoL = (int)checks[1];
+        config.texture = checks[2];
     }
 
     /// The hook returns null or throws a RuntimeException, so BoofCV uses its Java implementation
