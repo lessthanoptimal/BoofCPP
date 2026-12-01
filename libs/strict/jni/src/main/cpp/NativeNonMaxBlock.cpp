@@ -1,5 +1,6 @@
 #include <jni.h>
 #include <vector>
+#include "boofcv/nonmax_block_two_pass_mt.h"
 #include "boofcv/nonmax_suppression_mt.h"
 #include "JNIBoofCPP.h"
 
@@ -9,11 +10,24 @@ namespace {
     /// Points as x, y pairs, the layout of BoofCV's PackedArrayPoint2D_I16
     typedef std::vector<int16_t> Points;
 
+    /// NonMaxBlockTwoPass is used from this radius up, below it NonMaxBlock is faster
+    constexpr jint TWO_PASS_RADIUS = 4;
+
     /// The single threaded and concurrent searches, and the points of the last search
     struct NativeNonMax {
         NonMaxBlock<Points> single{add, reset};
         NonMaxBlock_MT<Points> concurrent{add, reset};
+        NonMaxBlockTwoPass<Points> two_pass{add, reset};
+        NonMaxBlockTwoPass_MT<Points> two_pass_concurrent{add, reset};
         Points found_min, found_max;
+
+        /// The search for a radius and the number of threads
+        NonMaxBlock<Points>& search( jint radius ) {
+            const bool threads = BoofConcurrency::max_threads() > 1;
+            if (radius >= TWO_PASS_RADIUS)
+                return threads ? two_pass_concurrent : two_pass;
+            return threads ? concurrent : single;
+        }
 
         static void add( Points& points, int32_t x, int32_t y ) {
             points.push_back((int16_t)x);
@@ -35,8 +49,8 @@ JNIEXPORT void JNICALL Java_org_boofcpp_feature_NativeNonMaxBlock_nativedestroy(
     delete (NativeNonMax*)ptr;
 }
 
-/// Searches 'jintensity' with the settings, the concurrent search if BoofConcurrency::max_threads() > 1. 'jcounts'
-/// receives the number of minimums and maximums found
+/// Searches 'jintensity' with the settings: NonMaxBlockTwoPass from TWO_PASS_RADIUS up, otherwise NonMaxBlock, the
+/// concurrent search if BoofConcurrency::max_threads() > 1. 'jcounts' receives the number of minimums and maximums found
 JNIEXPORT void JNICALL Java_org_boofcpp_feature_NativeNonMaxBlock_nativeprocess(
     JNIEnv* env, jclass, jlong ptr, jobject jintensity, jboolean strict, jboolean minimums, jboolean maximums,
     jint radius, jfloat threshold_min, jfloat threshold_max, jint border, jintArray jcounts ) {
@@ -44,7 +58,7 @@ JNIEXPORT void JNICALL Java_org_boofcpp_feature_NativeNonMaxBlock_nativeprocess(
         if (radius < 0 || border < 0)
             throw std::invalid_argument("radius and border can't be negative");
         auto* native = (NativeNonMax*)ptr;
-        NonMaxBlock<Points>& alg = BoofConcurrency::max_threads() > 1 ? native->concurrent : native->single;
+        NonMaxBlock<Points>& alg = native->search(radius);
         alg.strict = strict;
         alg.detect_minimums = minimums;
         alg.detect_maximums = maximums;
