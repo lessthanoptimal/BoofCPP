@@ -145,7 +145,8 @@ Results are written to `libs/benchmark/build/reports/benchmark`, one file per im
 ./gradlew :boofcpp-benchmark:benchmarkRun -Pinclude=ThresholdingBenchmark -Pimpl=java,strict -Pthreads=1,8
 ./gradlew :boofcpp-benchmark:benchmarkRun -Pquick
 ```
-`-Phelp` lists every option, e.g. `-Psave`, which keeps a run in `results/benchmark/<profile>`.
+`-Phelp` lists every option, e.g. `-Psave`, which keeps a run in `results/benchmark/<profile>`. Results are
+written after each op, and `-Presume` continues an interrupted run from the first op it didn't finish.
 
 ```bash
 ./gradlew :boofcpp-benchmark:benchmarkReport -Presults=<dir>

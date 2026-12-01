@@ -71,6 +71,8 @@ tasks.register<JavaExec>("benchmarkRun") {
         runnerArgs += listOf("--help", "true")
     if (providers.gradleProperty("quick").isPresent)
         runnerArgs += listOf("--quick", "true")
+    if (providers.gradleProperty("resume").isPresent)
+        runnerArgs += listOf("--resume", "true")
     providers.gradleProperty("requireSameCommit").orNull?.let { runnerArgs += listOf("--requireSameCommit", it) }
     if (providers.gradleProperty("save").isPresent)
         runnerArgs += listOf("--save", rootProject.file("results/benchmark/$profile").path)
