@@ -85,6 +85,15 @@ ninja
 ctest
 ```
 
+MacOS (cmake/ninja):
+```bash
+# brew install cmake ninja gh jpeg-turbo libpng
+mkdir build;cd build
+cmake -G Ninja -DCMAKE_BUILD_TYPE=Release ..
+ninja
+ctest
+```
+
 Verify JNI hooks all work properly and that `strict` and `fast` behave as expected:
 
 ```bash
