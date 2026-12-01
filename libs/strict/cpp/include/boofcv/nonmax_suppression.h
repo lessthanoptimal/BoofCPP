@@ -98,8 +98,7 @@ namespace boofcv {
             const uint32_t end_x = img.width - border, end_y = img.height - border;
             const uint32_t y0 = border + row*step;
             const uint32_t y1 = std::min(y0 + step, end_y);
-            // Which extremes are searched for is known at compile time inside the searches
-            auto blocks = [&]( auto minimums, auto maximums ) {
+            with_extremes([&]( auto minimums, auto maximums ) {
                 constexpr bool MIN = decltype(minimums)::value, MAX = decltype(maximums)::value;
                 // Only pixels that pass the threshold can be a strict search's peaks
                 const float max_start = std::nextafter(threshold_max, -std::numeric_limits<float>::infinity());
@@ -111,13 +110,19 @@ namespace boofcv {
                     else
                         search_relaxed<MIN, MAX>(img, x0, y0, x1, y1, work, add_min, add_max);
                 }
-            };
+            });
+        }
+
+        /// Calls f(minimums, maximums) with std::true_type or std::false_type for each type detected, so that searches
+        /// know it at compile time. Doesn't call it if neither is
+        template<class F>
+        void with_extremes( F f ) const {
             if (detect_minimums && detect_maximums)
-                blocks(std::true_type{}, std::true_type{});
+                f(std::true_type{}, std::true_type{});
             else if (detect_minimums)
-                blocks(std::true_type{}, std::false_type{});
+                f(std::true_type{}, std::false_type{});
             else if (detect_maximums)
-                blocks(std::false_type{}, std::true_type{});
+                f(std::false_type{}, std::true_type{});
         }
 
     private:
@@ -207,6 +212,7 @@ namespace boofcv {
             }
         }
 
+    protected:
         /// True if no other pixel within 'radius' of (cx, cy) inside the image 'beats' it
         template<class Beats>
         bool is_peak( const Gray<F32>& img, uint32_t cx, uint32_t cy, Beats beats ) const {
@@ -222,6 +228,7 @@ namespace boofcv {
             return true;
         }
 
+    private:
         Workspace workspace;
     };
 }
