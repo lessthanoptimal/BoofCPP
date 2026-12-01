@@ -5,7 +5,7 @@ package org.boofcpp;
 /// Its native functions are in every variant's JNI library. It loads strict's, which every variant needs
 public class NativeConcurrency {
     static {
-        NativeLoader.load("JNIBoofCPP", "boofcpp-jni");
+        NativeLoader.load("JNIBoofCPP", "boofcpp-strict-jni");
     }
 
     /// Most native threads a call uses, including the calling thread. 1 runs the single threaded code. Defaults to the

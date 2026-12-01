@@ -7,7 +7,10 @@ val nativeLibrary = extensions.create<NativeLibraryExtension>("nativeLibrary")
 
 // The CMake build directory, relative to the repository root. Change it with -Pnative_build_location=<directory>
 val nativeBuild: File = rootProject.file(providers.gradleProperty("native_build_location").getOrElse("build"))
-if (!nativeBuild.exists())
+// Native jars of every platform, which a release publishes instead of this platform's own, e.g.
+// -Pnative_release=release/natives. build_release.py collects them there
+val releaseNatives: File? = providers.gradleProperty("native_release").orNull?.let { rootProject.file(it) }
+if (releaseNatives == null && !nativeBuild.exists())
     throw GradleException("Native build directory $nativeBuild does not exist!")
 
 // Classifier of the native jar, e.g. linux-x86_64
@@ -26,7 +29,27 @@ val nativeJar by tasks.registering(Jar::class) {
     include { it.name.startsWith("lib${nativeLibrary.name.get()}.") || it.name.startsWith("libBoofCPPCommon.") }
 }
 
-publishing.publications.named<MavenPublication>("mavenJava") { artifact(nativeJar) }
+publishing.publications.named<MavenPublication>("mavenJava") {
+    if (releaseNatives == null) {
+        artifact(nativeJar)
+    } else {
+        // <module>-<version>-<platform>.jar, the names nativeJar gives them
+        val prefix = "${project.name}-${project.version}-"
+        val jars = releaseNatives.listFiles { f -> f.name.startsWith(prefix) && f.name.endsWith(".jar") }.orEmpty()
+        if (jars.isEmpty())
+            throw GradleException("No native jars of ${project.name} ${project.version} in $releaseNatives")
+        jars.sortedBy { it.name }.forEach { jar ->
+            artifact(jar) { classifier = jar.name.removePrefix(prefix).removeSuffix(".jar") }
+        }
+    }
+}
+
+// Copies this platform's native jar into release/natives, where a release collects every platform's
+tasks.register<Copy>("collectNativeJar") {
+    description = "Copies this platform's native jar into release/natives for a release"
+    from(nativeJar)
+    into(rootProject.layout.projectDirectory.dir("release/natives"))
+}
 
 // Loads the JNI library from the native jar, the way users get it. It runs in an empty directory, so the native build
 // directory isn't found. CI also renames the native build directory, so the JNI library must find the common library
