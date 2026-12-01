@@ -33,8 +33,7 @@ val platform: String = run {
     "$name-$arch"
 }
 
-val boofcppVersion: String by project
-val boofcvVersion: String by project
+val boofcppVersion: String = libs.versions.boofcpp.get()
 
 dependencies {
     // The Java code of each library, and its native libraries for this platform
@@ -42,7 +41,7 @@ dependencies {
     implementation("org.boofcpp:boofcpp-strict:$boofcppVersion:$platform")
     implementation("org.boofcpp:boofcpp-fast:$boofcppVersion")
     implementation("org.boofcpp:boofcpp-fast:$boofcppVersion:$platform")
-    implementation("org.boofcv:boofcv-ip:$boofcvVersion")
+    implementation(libs.boofcv.ip)
 }
 
 fun example( task: String, main: String, text: String ) = tasks.register<JavaExec>(task) {

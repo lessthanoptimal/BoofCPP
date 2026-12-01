@@ -13,14 +13,15 @@ and publishes everything to Maven Central in one run. See [build_release.py](../
   ```
 - `boofcv` in `gradle/libs.versions.toml` is a released BoofCV version, not a SNAPSHOT. Maven Central rejects a release
   that depends on a SNAPSHOT
-- Update the version
-  * `version` in `gradle.properties`
-  * `boofcppVersion` in `readme.md`'s examples
-  * `boofcppVersion` and `boofcvVersion` in `examples/gradle.properties`
+- Update `boofcpp` in `gradle/libs.versions.toml`: BoofCV's version followed by `-1`, or the next number for another
+  release on the same BoofCV. The build fails until it matches `boofcv`. Then update readme.md's examples:
+  ```bash
+  ./gradlew updateReadmeVersion
+  ```
 - Add the version and release date to `change.md`
 - Commit, tag and push:
   ```bash
-  VERSION=v0.XX
+  VERSION=v1.30.0-1
   git tag $VERSION && git push origin $VERSION
   ```
 
