@@ -9,7 +9,8 @@ import georegression.struct.packed.PackedArrayPoint2D_I16;
 import java.util.Objects;
 
 /// Native non-maximum suppression by blocks, BoofCV's NonMaxBlock, created by BoofCV's FactoryFeatureExtractor through
-/// BOverrideFactoryFeatureExtractor with [#create].
+/// BOverrideFactoryFeatureExtractor with [#create]. From a radius of 4 up it searches in two passes, which finds the same
+/// points faster.
 ///
 /// The native code collects the points, then they're added to the storage after the search: copied straight into a
 /// PackedArrayPoint2D_I16, which assumes opAdd appends to it, otherwise passed to opAdd one at a time in the order found

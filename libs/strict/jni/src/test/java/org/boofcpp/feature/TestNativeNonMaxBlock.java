@@ -22,11 +22,15 @@ public class TestNativeNonMaxBlock extends NativeNonMaxChecks {
         super(NativeNonMaxBlock::create);
     }
 
-    /// Runs the _MT code with more than one thread
+    /// Runs the _MT code with more than one thread, with a radius below and at the two pass search's
     @Test void concurrentToggle() {
-        NativeNonMaxBlock<QueueCorner> alg = NativeNonMaxBlock.create(new ConfigExtract(), 1.0f);
-        alg.storageAccess(QueueCorner::append, QueueCorner::reset);
         var intensity = (GrayF32)randomSubImage(GrayF32.class, 40, 30, 0, 200);
-        assertConcurrentToggle(true, () -> alg.process(intensity, null, null, null, new QueueCorner()));
+        for (int radius : new int[]{1, 4}) {
+            var config = new ConfigExtract();
+            config.radius = radius;
+            NativeNonMaxBlock<QueueCorner> alg = NativeNonMaxBlock.create(config, 1.0f);
+            alg.storageAccess(QueueCorner::append, QueueCorner::reset);
+            assertConcurrentToggle(true, () -> alg.process(intensity, null, null, null, new QueueCorner()));
+        }
     }
 }
