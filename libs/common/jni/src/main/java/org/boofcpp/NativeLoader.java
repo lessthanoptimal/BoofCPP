@@ -37,7 +37,7 @@ public class NativeLoader {
     }
 
     /// @param name Base name of the library, e.g. JNIBoofCPP
-    /// @param directory Its directory inside the native build directory, e.g. boofcpp-jni
+    /// @param directory Its directory inside the native build directory, e.g. boofcpp-strict-jni
     /// @return true if it loaded
     public static synchronized boolean load( String name, String directory ) {
         if (!commonLoaded)
@@ -68,7 +68,7 @@ public class NativeLoader {
         return false;
     }
 
-    /// Loads the library given by the arguments, e.g. `JNIBoofCPP boofcpp-jni`, and exits with 1 if it fails. The
+    /// Loads the library given by the arguments, e.g. `JNIBoofCPP boofcpp-strict-jni`, and exits with 1 if it fails. The
     /// nativeJarCheck task runs it with only the native jar, to check that the jar works on its own
     public static void main( String[] args ) {
         if (!load(args[0], args[1]))

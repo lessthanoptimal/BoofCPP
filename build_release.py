@@ -1,36 +1,117 @@
 #!/usr/bin/env python3
+"""Builds and publishes a release of BoofCPP, with the native libraries of every platform.
 
-import sys
+python3 build_release.py github
+    On each platform, from the release tag v<version>. Builds this platform's native jars and uploads them to the
+    draft GitHub release of that tag, which it creates if it doesn't exist. Needs gh, the GitHub CLI, logged in.
+python3 build_release.py central
+    Once, on a Linux machine with the Android SDK, from the same tag. Downloads the GitHub release's native jars, stops
+    if any platform's are missing, then publishes the Java jars, the native jars and Android's AAR to Maven Central.
+python3 build_release.py local
+    Builds this platform's native jars and publishes them, the Java jars and, with the Android SDK, Android's AAR to
+    the local Maven repository.
+"""
 import os
+import re
 import shutil
+import subprocess
+import sys
 
 if sys.version_info[0] < 3:
-    print("Python 3 is required to run the script and not Python "+str(sys.version_info[0]))
+    print("Python 3 is required to run the script and not Python " + str(sys.version_info[0]))
     sys.exit(1)
 
-def fatal_error(message):
-    sys.stderr.write(message+"\n")
-    sys.stderr.write("\n\nBUILD FAILED!!! LOOK AT MESSAGES ABOVE\n\n")
+# Every native jar a release needs is <module>-<version>-<platform>.jar
+MODULES = ["boofcpp-strict", "boofcpp-fast"]
+PLATFORMS = ["linux-x86_64", "windows-x86_64", "macosx-arm64"]
+NATIVES = "release/natives"
+TARGETS = ["github", "central", "local"]
+
+
+def fail(message):
+    sys.stderr.write("\n\n" + message + "\n\n")
     sys.exit(1)
+
 
 def run_command(command):
-    if os.system(command):
-        fatal_error("Failed to execute '"+command+"'")
+    print("> " + " ".join(command))
+    if subprocess.call(command):
+        fail("BUILD FAILED!!! LOOK AT MESSAGES ABOVE")
 
-def check_cd(path):
-    if os.chdir(path):
-        fatal_error("Failed to cd into '"+path+"'")
 
-project_home = os.path.dirname(os.path.realpath(__file__))
+def boofcpp_version():
+    with open("gradle.properties") as f:
+        match = re.search(r'^version\s*=\s*(\S+)', f.read(), re.MULTILINE)
+    if not match:
+        fail("No version in gradle.properties")
+    return match.group(1)
 
-if os.path.isdir("build_release"):
-    shutil.rmtree("build_release")
-os.makedirs("build_release")
-check_cd("build_release")
-run_command("cmake -DCMAKE_BUILD_TYPE=Release ..")
-run_command("make -j8")
-check_cd(project_home)
-run_command("./gradlew -Pnative_build_location=build_release publishToMavenLocal")
-# Have a command line argument for sending it to maven central
-#run_command("./gradlew -Pnative_build_location=build_release publish")
 
+def release_tag(version):
+    """The tag v<version>, which must be checked out with no changes to tracked files"""
+    tag = "v" + version
+    tags = subprocess.check_output(["git", "tag", "--points-at", "HEAD"], text=True).split()
+    if tag not in tags:
+        fail("HEAD must be the release tag " + tag)
+    if subprocess.check_output(["git", "status", "--porcelain", "--untracked-files=no"], text=True).strip():
+        fail("Tracked files have changes. A release is built from the tag " + tag + " as it is")
+    if shutil.which("gh") is None:
+        fail("gh, the GitHub CLI, is needed: https://cli.github.com, then gh auth login")
+    return tag
+
+
+def build_natives():
+    """Builds this platform's native libraries and copies its native jars into release/natives"""
+    if os.path.isdir("build_release"):
+        shutil.rmtree("build_release")
+    # Windows builds with MinGW and Ninja, which name libraries like the other platforms, e.g. libJNIBoofCPP.dll
+    generator = ["-G", "Ninja"] if os.name == "nt" else []
+    run_command(["cmake", "-S", ".", "-B", "build_release", "-DCMAKE_BUILD_TYPE=Release"] + generator)
+    run_command(["cmake", "--build", "build_release", "-j", str(os.cpu_count() or 4)])
+    run_command([gradlew, "-Pnative_build_location=build_release", "collectNativeJar"])
+
+
+def native_jars(version):
+    return [os.path.join(NATIVES, "%s-%s-%s.jar" % (m, version, p)) for m in MODULES for p in PLATFORMS]
+
+
+def upload_to_github(tag, version):
+    if subprocess.call(["gh", "release", "view", tag], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL):
+        run_command(["gh", "release", "create", tag, "--draft", "--verify-tag", "--title", tag, "--notes", ""])
+    platform_jars = [jar for jar in native_jars(version) if os.path.isfile(jar)]
+    run_command(["gh", "release", "upload", tag, "--clobber"] + platform_jars)
+
+
+def download_from_github(tag, version):
+    """Replaces release/natives with the GitHub release's native jars, so only those are published"""
+    if os.path.isdir(NATIVES):
+        shutil.rmtree(NATIVES)
+    run_command(["gh", "release", "download", tag, "--pattern", "*.jar", "--dir", NATIVES])
+    missing = [os.path.basename(jar) for jar in native_jars(version) if not os.path.isfile(jar)]
+    if missing:
+        fail("The GitHub release " + tag + " is missing:\n  " + "\n  ".join(missing))
+
+
+target = sys.argv[1] if len(sys.argv) == 2 else None
+if target not in TARGETS:
+    fail("Usage: python3 build_release.py " + " | ".join(TARGETS) + "\n" + __doc__)
+
+os.chdir(os.path.dirname(os.path.realpath(__file__)))
+gradlew = "gradlew.bat" if os.name == "nt" else "./gradlew"
+version = boofcpp_version()
+release = ["-Pnative_release=" + NATIVES]
+
+if target == "github":
+    tag = release_tag(version)
+    build_natives()
+    upload_to_github(tag, version)
+elif target == "central":
+    tag = release_tag(version)
+    download_from_github(tag, version)
+    # No native build here, so every run needs release/natives
+    run_command([gradlew] + release + ["publishToSonatype", "-Dorg.gradle.parallel=false"])
+    run_command([gradlew] + release + ["findSonatypeStagingRepository", "closeSonatypeStagingRepository"])
+    run_command([gradlew] + release + ["findSonatypeStagingRepository", "releaseSonatypeStagingRepository"])
+else:
+    build_natives()
+    run_command([gradlew] + release + ["publishToMavenLocal"])

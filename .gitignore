@@ -21,3 +21,5 @@ libs/benchmark/build/
 buildSrc/build/
 BoofCPPVersion.java
 examples/build/
+build_release/
+release/

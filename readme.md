@@ -23,24 +23,49 @@ code that is 2x to 3x slower than the pure Java code.
 
 # Adding BoofCPP to Your Project
 
-Pre-build code can be found on Maven Central (IT'S NOT THERE YET!!) and can be included as a dependency without 
-building BoofCPP. Support is provided for the following architectures android-arm, linux-x86_64, macosx-x86_64,
-and windows-x86_64. Examples for how to add depedencies in a Gradle script are provided below.
+BoofCPP will be on Maven Central (IT'S NOT THERE YET!!), so it can be added as a dependency without building it.
+Native libraries are provided for linux-x86_64, windows-x86_64, macosx-arm64 and Android. The Java library is
+`boofcpp-strict`, and each platform's native libraries are in a jar with the platform as its classifier. Add the
+native jar of every platform your application runs on. Gradle (Kotlin):
 
-```Gradle
-implementation group: 'org.boofcpp', name: "boofcpp-jni", version: '0.30'
+```kotlin
+val boofcppVersion = "0.30"
+
+dependencies {
+    implementation("org.boofcpp:boofcpp-strict:$boofcppVersion")
+    runtimeOnly("org.boofcpp:boofcpp-strict:$boofcppVersion:linux-x86_64")
+    runtimeOnly("org.boofcpp:boofcpp-strict:$boofcppVersion:windows-x86_64")
+    runtimeOnly("org.boofcpp:boofcpp-strict:$boofcppVersion:macosx-arm64")
+}
 ```
 
-That just includes the Java library. For non-Android environments, you need to tell it which architecture to include
-by specifying an architecture in the classifier field, e.g.
+Maven, with a dependency like the second one for each platform:
 
-```Gradle
-implementation group: 'org.boofcpp', name: "boofcpp-jni", version: '0.30', classifier: "linux-x86_64"
+```xml
+<properties>
+    <boofcpp.version>0.30</boofcpp.version>
+</properties>
+
+<dependencies>
+    <dependency>
+        <groupId>org.boofcpp</groupId>
+        <artifactId>boofcpp-strict</artifactId>
+        <version>${boofcpp.version}</version>
+    </dependency>
+    <dependency>
+        <groupId>org.boofcpp</groupId>
+        <artifactId>boofcpp-strict</artifactId>
+        <version>${boofcpp.version}</version>
+        <classifier>linux-x86_64</classifier>
+        <scope>runtime</scope>
+    </dependency>
+</dependencies>
 ```
 
-For Android you don't need to specify the binary type but you do need to include the Android specific dependency:
-```Gradle
-implementation group: 'org.boofcpp', name: "boofcpp-android", version: '0.30'
+On Android, `boofcpp-android` has the native libraries instead of the platform jars:
+```kotlin
+implementation("org.boofcpp:boofcpp-strict:$boofcppVersion")
+implementation("org.boofcpp:boofcpp-android:$boofcppVersion")
 ```
 
 To use native libraries you need to do a very simple modification to your Java code. C++ code is injected into BoofCV 
@@ -60,8 +85,10 @@ The `fast` library is optional. Its results are within floating point tolerance 
 it's at least 1.3x faster than the default library for the functions it has. Add it as a dependency and register it
 after strict, which handles the functions fast doesn't have:
 
-```Gradle
-implementation group: 'org.boofcpp', name: "boofcpp-fast", version: '0.30', classifier: "linux-x86_64"
+```kotlin
+implementation("org.boofcpp:boofcpp-fast:$boofcppVersion")
+runtimeOnly("org.boofcpp:boofcpp-fast:$boofcppVersion:linux-x86_64")
+// and the native jar of each other platform, as for strict
 ```
 
 ```Java
@@ -123,6 +150,11 @@ Publish into your local Maven repo so that it can be used in external projects:
 ```bash
 ./gradlew publishToMavenLocal
 ```
+
+## Releasing
+
+A release has the native libraries of every platform, built from the same git tag by `build_release.py`. The steps
+are in [misc/publish.md](misc/publish.md).
 
 ## Android
 
@@ -204,7 +236,7 @@ relative error, RMS error, the largest distance in ULPs, the fraction of pixels 
 census transforms the error is the number of differing bits. It saves a record in
 `results/accuracy/<library>/<platform>.json` and reports metrics which grew more than 2x since the saved record.
 ```bash
-./gradlew :boofcpp-jni:accuracyRun
+./gradlew :boofcpp-strict:accuracyRun
 ./gradlew :boofcpp-fast:accuracyRun
 ```
 

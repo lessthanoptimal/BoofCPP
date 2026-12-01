@@ -11,7 +11,7 @@ nativeLibrary {
 dependencies {
     api(project(":boofcpp-common"))
     // Fast's native code uses strict's for what it doesn't speed up
-    api(project(":boofcpp-jni"))
+    api(project(":boofcpp-strict"))
     api(libs.boofcv.ip)
 
     testImplementation(testFixtures(project(":boofcpp-common")))

@@ -5,7 +5,7 @@ plugins {
 
 nativeLibrary {
     name = "JNIBoofCPP"
-    directory = "boofcpp-jni"
+    directory = "boofcpp-strict-jni"
 }
 
 dependencies {

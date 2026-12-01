@@ -29,7 +29,7 @@ import java.util.Map;
 public class BoofCPPStrict {
 
     static {
-        NativeLoader.load("JNIBoofCPP", "boofcpp-jni");
+        NativeLoader.load("JNIBoofCPP", "boofcpp-strict-jni");
     }
 
     /// Strict, for HookSelector. Block matching is decided for each error type and gradients for each derivative

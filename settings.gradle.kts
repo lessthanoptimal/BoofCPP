@@ -15,8 +15,8 @@ rootProject.name = "BoofCPP"
 
 include("boofcpp-common")
 project(":boofcpp-common").projectDir = file("libs/common/jni")
-include("boofcpp-jni")
-project(":boofcpp-jni").projectDir = file("libs/strict/jni")
+include("boofcpp-strict")
+project(":boofcpp-strict").projectDir = file("libs/strict/jni")
 include("boofcpp-fast")
 project(":boofcpp-fast").projectDir = file("libs/fast/jni")
 include("boofcpp-benchmark")
