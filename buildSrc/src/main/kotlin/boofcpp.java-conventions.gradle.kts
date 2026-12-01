@@ -21,8 +21,14 @@ repositories {
     maven("https://central.sonatype.com/repository/maven-snapshots/")
 }
 
-// Fail on jar conflict
-configurations.configureEach { resolutionStrategy { failOnVersionConflict() } }
+// Fail on jar conflict. Jabel's Byte Buddy must read Java 25 classes
+configurations.configureEach {
+    resolutionStrategy {
+        failOnVersionConflict()
+        force(libs.findLibrary("bytebuddy").get().get())
+        force(libs.findLibrary("bytebuddy-agent").get().get())
+    }
+}
 
 dependencies {
     testImplementation(platform(libs.findLibrary("junit-bom").get()))
@@ -31,8 +37,13 @@ dependencies {
     testRuntimeOnly(libs.findLibrary("junit-platform-launcher").get())
 }
 
+// Java 25 syntax and Java 11 byte code, like BoofCV. Jabel lets javac accept the newer syntax
 tasks.withType<JavaCompile>().configureEach {
+    sourceCompatibility = "25"
     options.release = 11
+}
+configurations.matching { it.name == "annotationProcessor" || it.name.endsWith("AnnotationProcessor") }.configureEach {
+    dependencies.add(project.dependencies.create(libs.findLibrary("jabel").get().get()))
 }
 
 tasks.test {

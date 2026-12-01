@@ -2,6 +2,8 @@
 boofcv = "1.6.1-SNAPSHOT"
 junit = "5.14.4"
 jmh = "1.19"
+jabel = "1.0.1-1"
+bytebuddy = "1.17.7"
 gversion = "1.11.0"
 android-gradle-plugin = "8.9.0"
 
@@ -15,6 +17,10 @@ junit-jupiter-engine = { module = "org.junit.jupiter:junit-jupiter-engine" }
 junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher" }
 jmh-core = { module = "org.openjdk.jmh:jmh-core", version.ref = "jmh" }
 jmh-generator-annprocess = { module = "org.openjdk.jmh:jmh-generator-annprocess", version.ref = "jmh" }
+jabel = { module = "com.pkware.jabel:jabel-javac-plugin", version.ref = "jabel" }
+# Jabel's Byte Buddy must read Java 25 classes
+bytebuddy = { module = "net.bytebuddy:byte-buddy", version.ref = "bytebuddy" }
+bytebuddy-agent = { module = "net.bytebuddy:byte-buddy-agent", version.ref = "bytebuddy" }
 # Gradle plugins used by the convention plugins in buildSrc
 gversion-plugin = { module = "com.peterabeles.gversion:com.peterabeles.gversion.gradle.plugin", version.ref = "gversion" }
 
