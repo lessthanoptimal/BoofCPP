@@ -22,6 +22,8 @@ dependencies {
     implementation(testFixtures(project(":boofcpp-common")))
     implementation(libs.jmh.core)
     annotationProcessor(libs.jmh.generator.annprocess)
+    annotationProcessor(libs.jabel)
+    testAnnotationProcessor(libs.jabel)
 
     testImplementation(platform(libs.junit.bom))
     testImplementation(libs.junit.jupiter.api)
@@ -29,8 +31,18 @@ dependencies {
     testRuntimeOnly(libs.junit.platform.launcher)
 }
 
+// Java 25 syntax and Java 11 byte code, like BoofCV. Jabel lets javac accept the newer syntax
 tasks.withType<JavaCompile>().configureEach {
+    sourceCompatibility = "25"
     options.release = 11
+}
+
+// Jabel's Byte Buddy must read Java 25 classes
+configurations.configureEach {
+    resolutionStrategy {
+        force(libs.bytebuddy)
+        force(libs.bytebuddy.agent)
+    }
 }
 
 tasks.test {
