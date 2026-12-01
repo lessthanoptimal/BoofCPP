@@ -1,5 +1,6 @@
 [versions]
 boofcv = "1.6.1-SNAPSHOT"
+boofcpp = "1.6.1-SNAPSHOT"  # boofcv's version while it's a SNAPSHOT, else boofcv's + "-1", e.g. 1.30.0-1, then -2, ...
 junit = "5.14.4"
 jmh = "1.19"
 jabel = "1.0.1-1"

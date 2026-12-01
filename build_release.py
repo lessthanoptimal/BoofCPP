@@ -40,10 +40,10 @@ def run_command(command):
 
 
 def boofcpp_version():
-    with open("gradle.properties") as f:
-        match = re.search(r'^version\s*=\s*(\S+)', f.read(), re.MULTILINE)
+    with open("gradle/libs.versions.toml") as f:
+        match = re.search(r'^boofcpp\s*=\s*"([^"]+)"', f.read(), re.MULTILINE)
     if not match:
-        fail("No version in gradle.properties")
+        fail("No boofcpp version in gradle/libs.versions.toml")
     return match.group(1)
 
 
@@ -109,6 +109,7 @@ elif target == "central":
     tag = release_tag(version)
     download_from_github(tag, version)
     # No native build here, so every run needs release/natives
+    run_command([gradlew] + release + ["checkReadmeVersion"])
     run_command([gradlew] + release + ["publishToSonatype", "-Dorg.gradle.parallel=false"])
     run_command([gradlew] + release + ["findSonatypeStagingRepository", "closeSonatypeStagingRepository"])
     run_command([gradlew] + release + ["findSonatypeStagingRepository", "releaseSonatypeStagingRepository"])

@@ -4,3 +4,10 @@ plugins {
 }
 
 rootProject.name = "boofcpp-examples"
+
+// BoofCPP's version catalog, which has the versions of BoofCPP and BoofCV
+dependencyResolutionManagement {
+    versionCatalogs {
+        create("libs") { from(files("../gradle/libs.versions.toml")) }
+    }
+}
