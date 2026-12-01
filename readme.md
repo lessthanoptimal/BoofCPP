@@ -1,13 +1,4 @@
-# WARNING
-
-BoofCPP is still in the early stages of development. Not all functions are optimized to be released for general 
-distribution. A couple of functions can even some times be slower than the Java version. Various optimization
-tricks are still being deployed, like getting the compiler to unroll inner loops under specific situations. It
-doesn't do that by default because when it's built as a library it doesn't know the size of a kernel, as an example.
-
-# Introduction
-
-BoofCPP is a partial port the Java computer vision library [BoofCV](http://boofcv.org) to C++17.
+BoofCPP is a partial port of the Java computer vision library [BoofCV](http://boofcv.org) to C++17.
 It has been released under an Apache 2.0 open source license and is free to use and redistribute.
 Ported operations are typically ones that are time consuming and likely to experience a significant
 (at least 2x) speed improvement when compiled as native code. These are typically array heavy operations,
@@ -17,19 +8,16 @@ and enforced with unit tests that compare the results generated in BoofCV to Boo
 
 It's very easy to add BoofCPP to your project. For most people this will involve adding a dependency to their
 [Gradle](https://gradle.org/) or [Maven](https://maven.apache.org/) build script and
-one line code code to their project. If you wish to build a custom version of BoofCPP
+one line of code to their project. If you wish to build a custom version of BoofCPP
 for your architecture please follow the build instructions below. Those who do not RTFM are likely to be punished with
 code that is 2x to 3x slower than the pure Java code.
 
 # Adding BoofCPP to Your Project
 
-BoofCPP will be on Maven Central (IT'S NOT THERE YET!!), so it can be added as a dependency without building it.
-Native libraries are provided for linux-x86_64, windows-x86_64, macosx-arm64 and Android. The Java library is
-`boofcpp-strict`, and each platform's native libraries are in a jar with the platform as its classifier. Add the
-native jar of every platform your application runs on. Gradle (Kotlin):
+BoofCPP is on Maven Central, with native libraries for linux-x86_64, windows-x86_64, macosx-arm64 and Android. The main Java library is `boofcpp-strict`, and each platform's native libraries are in a jar with the platform as its classifier.
 
 ```kotlin
-val boofcppVersion = "0.30"
+val boofcppVersion = "1.6.1-SNAPSHOT"
 
 dependencies {
     implementation("org.boofcpp:boofcpp-strict:$boofcppVersion")
@@ -38,29 +26,9 @@ dependencies {
     runtimeOnly("org.boofcpp:boofcpp-strict:$boofcppVersion:macosx-arm64")
 }
 ```
-
-Maven, with a dependency like the second one for each platform:
-
-```xml
-<properties>
-    <boofcpp.version>0.30</boofcpp.version>
-</properties>
-
-<dependencies>
-    <dependency>
-        <groupId>org.boofcpp</groupId>
-        <artifactId>boofcpp-strict</artifactId>
-        <version>${boofcpp.version}</version>
-    </dependency>
-    <dependency>
-        <groupId>org.boofcpp</groupId>
-        <artifactId>boofcpp-strict</artifactId>
-        <version>${boofcpp.version}</version>
-        <classifier>linux-x86_64</classifier>
-        <scope>runtime</scope>
-    </dependency>
-</dependencies>
-```
+To also use `boofcpp-fast` (faster, but its results differ slightly from Java's), add its dependencies the same way and
+keep strict's. Strict handles the ops fast doesn't have, so call `BoofCPPFast.initialize()` after
+`BoofCPPStrict.initialize()`.
 
 On Android, `boofcpp-android` has the native libraries instead of the platform jars:
 ```kotlin
@@ -68,37 +36,14 @@ implementation("org.boofcpp:boofcpp-strict:$boofcppVersion")
 implementation("org.boofcpp:boofcpp-android:$boofcppVersion")
 ```
 
-To use native libraries you need to do a very simple modification to your Java code. C++ code is injected into BoofCV 
-through its BOverride API. Before invoking certain functions or creating
-certain classes BoofCV will check to see if there exists a BOverride. If so it will invoke that instead.
+In your Java code you will need to load the hooks into BoofCV. See [examples/readme.md](examples/readme.md)
+for how to do that. For best performance, we suggest you profile your computer and let BoofCPP decide which ops it should override, see [Architecture Profile](#architecture-profile).
 
-```Java
-BoofCPPStrict.initialize()
-```
+# Building
 
-Now all functions which BoofCPP supports will be overrided. This will also override any previously loaded overrides.
-Initialize must be called before any image processing is done. `BOverrideManager.clear()` removes them again.
-It throws if the native library was built from another git commit than the Java code, e.g. a native build that wasn't
-redone after a pull. Set `NativeLoader.requireSameCommit = false` before it to use them anyway.
+These are instructions for how to build BoofCPP from source.
 
-The `fast` library is optional. Its results are within floating point tolerance of BoofCV instead of identical, and
-it's at least 1.3x faster than the default library for the functions it has. Add it as a dependency and register it
-after strict, which handles the functions fast doesn't have:
-
-```kotlin
-implementation("org.boofcpp:boofcpp-fast:$boofcppVersion")
-runtimeOnly("org.boofcpp:boofcpp-fast:$boofcppVersion:linux-x86_64")
-// and the native jar of each other platform, as for strict
-```
-
-```Java
-BoofCPPStrict.initialize()
-BoofCPPFast.initialize()
-```
-
-To use each hook only where it's faster than Java on your machine, see [Architecture Profile](#architecture-profile).
-
-# Dependencies
+## Dependencies
 
 The main source code has no external dependencies, making it very easy to build. It needs a C++17 compiler and
 CMake. CMake needs an installed JDK for the JNI library. Gradle needs JDK 17 or newer and downloads JDK 25 to build the
@@ -118,7 +63,7 @@ The Java library is built against the BoofCV version in `gradle/libs.versions.to
 the local Maven repository if it's there, otherwise from Central's snapshot repository, where BoofCV publishes them. To
 use your own BoofCV, run `./gradlew publishToMavenLocal` in the BoofCV repository.
 
-# Building
+## Compiling
 
 First build the native libraries:
 
@@ -150,11 +95,6 @@ Publish into your local Maven repo so that it can be used in external projects:
 ```bash
 ./gradlew publishToMavenLocal
 ```
-
-## Releasing
-
-A release has the native libraries of every platform, built from the same git tag by `build_release.py`. The steps
-are in [misc/publish.md](misc/publish.md).
 
 ## Android
 
@@ -264,29 +204,13 @@ Changes from BoofCV
 
 # Performance Comments
 
-Java is much faster than most non-Java developers believe. Saying if C++
-or Java is faster is a complex question. For well written Java and C++ code, operations which are array 
-heavy and can be processed in sequence typically run 1.5x to 2.5x faster. Linear algebra is a perfect
-example of code which can be optimized to run much faster in C++. For all other operations it's a
-coin toss if Java or C++ is faster. If the code is not well written then typically C++ will run faster and 
-crash harder than equally poorly written Java code.
+Java typically performs as well as C++ on sparse data structures where memory is not contiguous. However, for dense data structures C++ typically performs 2x to 3x faster
+because it can perform more tricks when it vectorizes the code than Java can. This is
+assuming that whoever wrote both the Java and C++ code knows what they are doing, which most people think they do but don't, actually. Fortunately these days you can just
+have AI write the code for you. BoofCPP focuses on porting algorithms for dense data structures for this reason.
 
-BoofCPP has several good examples of the general rule stated in the previous paragraph. Very simple operations
-run much faster in C++ (e.g. a simple global threshold) while complex algorithm with out of order operations
-(e.g. contour finding) run at approximately the same speed in C++ and Java.
-
-General expectations:
-* Algorithms which consume sparse data structures typically run at the same speed in C++ and Java.
-* Dense, vector heavy code should be faster in C++.
-* The fast library (see CodeStandards.md) is at least 1.3x faster than strict for the functions it has.
-
-x86-64 builds use SSE4.2 (`x86-64-v2`). On CPUs with AVX2, `cmake -DBOOFCPP_MARCH=x86-64-v3 ..` (or `native`) is
-faster with identical results, e.g. 1.75x for a horizontal convolution of radius 5. The library then only runs on such
-CPUs.
-
-It's worth mentioning that the reason Java was used as the language for
-BoofCV is because Java projects are easier to write and maintain as
-they get larger, plus the development tools are better.
+It's also possible to get additional performance by adjusting the compiler flags and
+using more recent instruction sets. x86-64 builds use SSE4.2 (`x86-64-v2`). On CPUs with AVX2, `cmake -DBOOFCPP_MARCH=x86-64-v3 ..` is faster with identical results, e.g. 1.75x for a horizontal convolution of radius 5.
 
 # Known Issues
 
@@ -295,5 +219,5 @@ For the most part everything should "just work", but if there are any known issu
 ## IntelliJ
 
 IntelliJ doesn't like projects which mix together the Java and Android plugin. It's recommended that you go into 
-settings.gradle.kts and comment out ```include("boofcpp-android")```. If you don't do that it might appear to be work
+settings.gradle.kts and comment out ```include("boofcpp-android")```. If you don't do that it might appear to work
 but will have erratic behavior.
