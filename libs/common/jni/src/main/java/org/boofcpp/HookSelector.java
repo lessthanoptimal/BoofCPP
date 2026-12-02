@@ -1,5 +1,6 @@
 package org.boofcpp;
 
+import boofcv.override.BOverrideUnsupportedException;
 import boofcv.struct.image.ImageBase;
 import boofcv.struct.image.ImageGray;
 
@@ -310,7 +311,7 @@ public class HookSelector {
     }
 
     /// Thrown so BoofCV runs its Java code. Without a stack trace, since it's thrown on every such call
-    static class UseJava extends RuntimeException {
+    static class UseJava extends BOverrideUnsupportedException {
         static final UseJava INSTANCE = new UseJava();
 
         private UseJava() {

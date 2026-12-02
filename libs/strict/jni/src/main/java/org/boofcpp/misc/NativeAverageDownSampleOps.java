@@ -1,6 +1,7 @@
 package org.boofcpp.misc;
 
 import boofcv.alg.filter.misc.BOverrideAverageDownSampleOps;
+import boofcv.override.BOverrideUnsupportedException;
 import boofcv.struct.image.GrayF32;
 import boofcv.struct.image.GrayF64;
 import boofcv.struct.image.GrayI16;
@@ -14,8 +15,8 @@ import boofcv.struct.image.ImageBase;
 import boofcv.struct.image.ImageGray;
 
 /// Native average down sampling, called by BoofCV through BOverrideAverageDownSampleOps. Supports the same gray images
-/// as BoofCV's AverageDownSampleOps. Anything native doesn't support throws a RuntimeException, which causes BoofCV to
-/// fall back to its Java implementation.
+/// as BoofCV's AverageDownSampleOps. Anything native doesn't support throws a BOverrideUnsupportedException, which
+/// causes BoofCV to fall back to its Java implementation.
 ///
 /// BOOFCPP_OVERRIDE BOverrideAverageDownSampleOps.square
 /// BOOFCPP_OVERRIDE BOverrideAverageDownSampleOps.general
@@ -45,7 +46,7 @@ public class NativeAverageDownSampleOps implements BOverrideAverageDownSampleOps
         } else if (input instanceof GrayF64) {
             nativeDownF64((GrayF64)input, sampleWidth, (GrayF64)output);
         } else {
-            throw new RuntimeException("Unsupported image type " + input.getClass().getSimpleName());
+            throw new BOverrideUnsupportedException("Unsupported image type " + input.getClass().getSimpleName());
         }
     }
 
@@ -67,7 +68,7 @@ public class NativeAverageDownSampleOps implements BOverrideAverageDownSampleOps
     @Override
     public void processDown( ImageBase input, boolean centered, ImageBase output, ImageGray middle ) {
         if (!(input instanceof ImageGray))
-            throw new RuntimeException("Unsupported image type " + input.getClass().getSimpleName());
+            throw new BOverrideUnsupportedException("Unsupported image type " + input.getClass().getSimpleName());
         if (middle == null) {
             middle = input instanceof GrayF64 ? new GrayF64(output.width, input.height) :
                     new GrayF32(output.width, input.height);
@@ -82,7 +83,7 @@ public class NativeAverageDownSampleOps implements BOverrideAverageDownSampleOps
         } else if (input instanceof GrayF64) {
             nativeGeneralF64((GrayF64)input, centered, (GrayF64)output, (GrayF64)middle);
         } else {
-            throw new RuntimeException("Unsupported image type " + input.getClass().getSimpleName());
+            throw new BOverrideUnsupportedException("Unsupported image type " + input.getClass().getSimpleName());
         }
     }
 
@@ -97,7 +98,7 @@ public class NativeAverageDownSampleOps implements BOverrideAverageDownSampleOps
         } else if (input instanceof GrayF64) {
             nativeHorizontalF64((GrayF64)input, centered, (GrayF64)output);
         } else {
-            throw new RuntimeException("Unsupported image type " + input.getClass().getSimpleName());
+            throw new BOverrideUnsupportedException("Unsupported image type " + input.getClass().getSimpleName());
         }
     }
 
@@ -113,7 +114,7 @@ public class NativeAverageDownSampleOps implements BOverrideAverageDownSampleOps
         } else if (output instanceof GrayF64) {
             nativeVerticalF64((GrayF64)input, centered, (GrayF64)output);
         } else {
-            throw new RuntimeException("Unsupported image type " + output.getClass().getSimpleName());
+            throw new BOverrideUnsupportedException("Unsupported image type " + output.getClass().getSimpleName());
         }
     }
 

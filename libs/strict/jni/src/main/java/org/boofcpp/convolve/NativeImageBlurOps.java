@@ -3,6 +3,7 @@ package org.boofcpp.convolve;
 import boofcv.alg.InputSanityCheck;
 import boofcv.alg.filter.blur.BOverrideBlurImageOps;
 import boofcv.misc.BoofMiscOps;
+import boofcv.override.BOverrideUnsupportedException;
 import boofcv.struct.ConfigLength;
 import boofcv.factory.filter.kernel.FactoryKernelGaussian;
 import boofcv.struct.border.BorderType;
@@ -22,7 +23,7 @@ import java.util.List;
 
 /// Native mean and Gaussian blur, called by BoofCV through BOverrideBlurImageOps. Supports GrayU8, GrayU16, GrayF32
 /// and GrayF64, the same gray images as BoofCV's BlurImageOps. Anything native doesn't support throws a
-/// RuntimeException, which causes BoofCV to fall back to its Java implementation.
+/// BOverrideUnsupportedException, which causes BoofCV to fall back to its Java implementation.
 ///
 /// BOOFCPP_OVERRIDE BOverrideBlurImageOps.mean
 /// BOOFCPP_OVERRIDE BOverrideBlurImageOps.gaussian
@@ -36,17 +37,18 @@ public class NativeImageBlurOps<T extends ImageBase<T>>
         this(GrayU8.class, GrayU16.class, GrayF32.class, GrayF64.class);
     }
 
-    /// @param meanTypes Images the mean is native for. Others throw a RuntimeException, so BoofCV uses its Java code
+    /// @param meanTypes Images the mean is native for. Others throw a BOverrideUnsupportedException, so BoofCV uses its
+    ///     Java code
     public NativeImageBlurOps( Class<?>... meanTypes ) {
         this.meanTypes = Arrays.asList(meanTypes);
     }
 
-    /// NORMALIZED and the borders NativeImageBorder supports. SKIP throws a RuntimeException, so BoofCV uses its Java
-    /// code
+    /// NORMALIZED and the borders NativeImageBorder supports. SKIP throws a BOverrideUnsupportedException, so BoofCV
+    /// uses its Java code
     @Override
     public void processMean( T input, T output, int radiusX, int radiusY, BorderType border, T storage ) {
         if (!meanTypes.contains(input.getClass()))
-            throw new RuntimeException("Mean isn't native for " + input.getClass().getSimpleName());
+            throw new BOverrideUnsupportedException("Mean isn't native for " + input.getClass().getSimpleName());
         if (radiusX <= 0 || radiusY <= 0)
             throw new IllegalArgumentException("Radius must be > 0");
         if (border == BorderType.NORMALIZED)
@@ -68,7 +70,7 @@ public class NativeImageBlurOps<T extends ImageBase<T>>
         } else if (input instanceof GrayF64) {
             nativeMeanF64((GrayF64)input, (GrayF64)output, radiusX, radiusY, (GrayF64)storage);
         } else {
-            throw new RuntimeException("Unsupported image type " + input.getClass().getSimpleName());
+            throw new BOverrideUnsupportedException("Unsupported image type " + input.getClass().getSimpleName());
         }
     }
 
@@ -94,7 +96,7 @@ public class NativeImageBlurOps<T extends ImageBase<T>>
         } else if (input instanceof GrayF64) {
             nativeMeanBorderF64((GrayF64)input, (GrayF64)output, radiusX, radiusY, b.type, b.value, (GrayF64)storage);
         } else {
-            throw new RuntimeException("Unsupported image type " + input.getClass().getSimpleName());
+            throw new BOverrideUnsupportedException("Unsupported image type " + input.getClass().getSimpleName());
         }
     }
 
@@ -139,7 +141,7 @@ public class NativeImageBlurOps<T extends ImageBase<T>>
             nativeGaussianF64((GrayF64)input, (GrayF64)output, kx.data, kx.width, kx.offset,
                     ky.data, ky.width, ky.offset, (GrayF64)storage);
         } else {
-            throw new RuntimeException("Unsupported image type " + input.getClass().getSimpleName());
+            throw new BOverrideUnsupportedException("Unsupported image type " + input.getClass().getSimpleName());
         }
     }
 

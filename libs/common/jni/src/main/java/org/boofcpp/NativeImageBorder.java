@@ -1,9 +1,10 @@
 package org.boofcpp;
 
+import boofcv.override.BOverrideUnsupportedException;
 import boofcv.struct.border.BorderType;
 
 /// A BoofCV border in the form the native code takes: extended, reflected, wrapped or zero. Anything else throws a
-/// RuntimeException, which causes BoofCV to fall back to its Java implementation
+/// BOverrideUnsupportedException, which causes BoofCV to fall back to its Java implementation
 public class NativeImageBorder {
     /// Border type, or null if every pixel outside the image has 'value'
     public final BorderType type;
@@ -23,7 +24,7 @@ public class NativeImageBorder {
             case ZERO:
                 return new NativeImageBorder(null, 0);
             default:
-                throw new RuntimeException("Unsupported border " + type);
+                throw new BOverrideUnsupportedException("Unsupported border " + type);
         }
     }
 }

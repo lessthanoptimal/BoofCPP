@@ -8,6 +8,7 @@ import boofcv.core.image.GeneralizedImageOps;
 import boofcv.core.image.border.BorderIndex1D_Extend;
 import boofcv.core.image.border.BorderIndex1D_Wrap;
 import boofcv.core.image.border.FactoryImageBorder;
+import boofcv.override.BOverrideUnsupportedException;
 import boofcv.struct.border.BorderType;
 import boofcv.struct.border.ImageBorder;
 import boofcv.struct.border.ImageBorder1D_F32;
@@ -83,15 +84,15 @@ public abstract class NativeCensusChecks extends BoofCPPStandardJUnit {
         }
     }
 
-    /// Input types, borders and samples the variant doesn't support throw a RuntimeException. Through BoofCV the
-    /// results are then BoofCV's own
+    /// Input types, borders and samples the variant doesn't support throw BOverrideUnsupportedException. Through BoofCV
+    /// the results are then BoofCV's own
     @Test public void unsupportedFallsBackToJava() {
         for (Class type : BoofCPPTesting.unsupported(imageTypes)) {
             ImageGray input = GeneralizedImageOps.createSingleBand(type, 10, 8);
             DogArray<Point2D_I32> samples = CensusTransform.createBlockSamples(1);
-            assertThrows(RuntimeException.class, () -> hook.dense3x3(input, new GrayU8(10, 8), BorderType.SKIP));
-            assertThrows(RuntimeException.class, () -> hook.dense5x5(input, new GrayS32(10, 8), BorderType.SKIP));
-            assertThrows(RuntimeException.class, () ->
+            assertThrows(BOverrideUnsupportedException.class, () -> hook.dense3x3(input, new GrayU8(10, 8), BorderType.SKIP));
+            assertThrows(BOverrideUnsupportedException.class, () -> hook.dense5x5(input, new GrayS32(10, 8), BorderType.SKIP));
+            assertThrows(BOverrideUnsupportedException.class, () ->
                     hook.sample_S64(input, samples, new GrayS64(10, 8), BorderType.SKIP));
         }
 
@@ -114,7 +115,7 @@ public abstract class NativeCensusChecks extends BoofCPPStandardJUnit {
 
             // More samples than bits in the census
             DogArray<Point2D_I32> samples = CensusTransform.createBlockSamples(4);
-            assertThrows(RuntimeException.class, () ->
+            assertThrows(BOverrideUnsupportedException.class, () ->
                     hook.sample_S64(input, samples, new GrayS64(20, 15), BorderType.SKIP));
             Supplier<ImageBase> boofcv = () -> {
                 var output = new GrayS64(1, 1);

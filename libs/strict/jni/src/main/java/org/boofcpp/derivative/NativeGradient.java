@@ -2,6 +2,7 @@ package org.boofcpp.derivative;
 
 import boofcv.alg.filter.derivative.BOverrideGradient;
 import boofcv.alg.filter.derivative.DerivativeType;
+import boofcv.override.BOverrideUnsupportedException;
 import boofcv.struct.border.BorderType;
 import boofcv.struct.image.GrayF32;
 import boofcv.struct.image.GrayS16;
@@ -12,9 +13,9 @@ import org.boofcpp.NativeImageBorder;
 
 /// Native image gradients, called by BoofCV through BOverrideGradient for every DerivativeType. Supports GrayU8 and
 /// GrayS16 inputs with GrayS16 derivatives, GrayU8 with GrayS32 derivatives, GrayF32 with GrayF32, the borders
-/// NativeImageBorder supports, and no border. Anything else throws a RuntimeException, which causes BoofCV to fall
-/// back to its Java implementation. So do the images less than 2 pixels wide or tall that BoofCV's THREE, TWO_0 and
-/// TWO_1 throw an exception for when there's a border.
+/// NativeImageBorder supports, and no border. Anything else throws a BOverrideUnsupportedException, which causes BoofCV
+/// to fall back to its Java implementation. Images less than 2 pixels wide or tall with a border throw an
+/// IllegalArgumentException, and BoofCV's THREE, TWO_0 and TWO_1 then throw an exception for them too.
 ///
 /// BOOFCPP_OVERRIDE BOverrideGradient.gradient
 public class NativeGradient implements BOverrideGradient.Gradient {
@@ -34,7 +35,7 @@ public class NativeGradient implements BOverrideGradient.Gradient {
         } else if (input instanceof GrayF32 && derivX instanceof GrayF32 && derivY instanceof GrayF32) {
             nativeF32(type, (GrayF32)input, (GrayF32)derivX, (GrayF32)derivY, hasBorder, borderType, value);
         } else {
-            throw new RuntimeException("Unsupported image types " + input.getClass().getSimpleName() + " " +
+            throw new BOverrideUnsupportedException("Unsupported image types " + input.getClass().getSimpleName() + " " +
                     derivX.getClass().getSimpleName());
         }
     }
