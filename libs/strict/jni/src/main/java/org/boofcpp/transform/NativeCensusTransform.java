@@ -1,6 +1,7 @@
 package org.boofcpp.transform;
 
 import boofcv.alg.transform.census.BOverrideCensusTransform;
+import boofcv.override.BOverrideUnsupportedException;
 import boofcv.struct.border.BorderType;
 import boofcv.struct.image.GrayF32;
 import boofcv.struct.image.GrayS32;
@@ -15,7 +16,7 @@ import org.ddogleg.struct.FastAccess;
 
 /// Native census transform, called by BoofCV through BOverrideCensusTransform. Supports GrayU8, GrayU16 and GrayF32
 /// inputs, the borders NativeImageBorder supports, and no border. Anything else, including sample_IU16, throws a
-/// RuntimeException, which causes BoofCV to fall back to its Java implementation.
+/// BOverrideUnsupportedException, which causes BoofCV to fall back to its Java implementation.
 ///
 /// BOOFCPP_OVERRIDE BOverrideCensusTransform.census
 public class NativeCensusTransform<T extends ImageGray<T>> implements BOverrideCensusTransform.Census<T> {
@@ -31,6 +32,8 @@ public class NativeCensusTransform<T extends ImageGray<T>> implements BOverrideC
 
     @Override
     public void sample_S64( T input, FastAccess<Point2D_I32> sample, GrayS64 output, BorderType border ) {
+        if (sample.size > 64)
+            throw new BOverrideUnsupportedException("At most 64 samples");
         int[] xs = new int[sample.size], ys = new int[sample.size];
         for (int i = 0; i < sample.size; i++) {
             xs[i] = sample.get(i).x;
@@ -42,7 +45,7 @@ public class NativeCensusTransform<T extends ImageGray<T>> implements BOverrideC
     @Override
     public void sample_IU16( T input, FastAccess<Point2D_I32> sample, InterleavedU16 output,
                              BorderType border ) {
-        throw new RuntimeException("Not supported by native");
+        throw new BOverrideUnsupportedException("Not supported by native");
     }
 
     /// Dense census of a width x width region. SKIP if the image border isn't processed
@@ -58,7 +61,7 @@ public class NativeCensusTransform<T extends ImageGray<T>> implements BOverrideC
         } else if (input instanceof GrayF32) {
             nativeDenseF32(width, (GrayF32)input, output, hasBorder, type, value);
         } else {
-            throw new RuntimeException("Unsupported image type " + input.getClass().getSimpleName());
+            throw new BOverrideUnsupportedException("Unsupported image type " + input.getClass().getSimpleName());
         }
     }
 
@@ -74,7 +77,7 @@ public class NativeCensusTransform<T extends ImageGray<T>> implements BOverrideC
         } else if (input instanceof GrayF32) {
             nativeSampleS64F32((GrayF32)input, xs, ys, output, hasBorder, type, value);
         } else {
-            throw new RuntimeException("Unsupported image type " + input.getClass().getSimpleName());
+            throw new BOverrideUnsupportedException("Unsupported image type " + input.getClass().getSimpleName());
         }
     }
 

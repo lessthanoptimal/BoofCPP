@@ -5,6 +5,7 @@ import boofcv.alg.filter.blur.BOverrideBlurImageOps;
 import boofcv.alg.filter.blur.GBlurImageOps;
 import boofcv.alg.misc.GImageMiscOps;
 import boofcv.core.image.GeneralizedImageOps;
+import boofcv.override.BOverrideUnsupportedException;
 import boofcv.struct.image.ImageGray;
 import boofcv.struct.image.InterleavedU8;
 import org.junit.jupiter.api.Test;
@@ -48,17 +49,17 @@ public abstract class NativeGaussianBlurChecks extends BoofCPPStandardJUnit {
         }
     }
 
-    /// Images the variant doesn't support throw a RuntimeException, and BoofCV then uses its own code
+    /// Images the variant doesn't support throw BOverrideUnsupportedException, and BoofCV then uses its own code
     @Test public void unsupportedImagesFallBackToJava() {
         for (Class type : BoofCPPTesting.unsupported(imageTypes)) {
             ImageGray input = GeneralizedImageOps.createSingleBand(type, 20, 15);
-            assertThrows(RuntimeException.class, () ->
+            assertThrows(BOverrideUnsupportedException.class, () ->
                     hook.processGaussian(input, input.createSameShape(), -1, 2, -1, 2, null));
         }
 
         InterleavedU8 input = new InterleavedU8(20, 15, 3);
         GImageMiscOps.fillUniform(input, rand, 0, 255);
-        assertThrows(RuntimeException.class, () ->
+        assertThrows(BOverrideUnsupportedException.class, () ->
                 hook.processGaussian(input, new InterleavedU8(1, 1, 3), -1, 2, -1, 2, null));
         InterleavedU8 expected = callBoofCV(null, () -> GBlurImageOps.gaussian(input, null, -1, 2, -1, 3, null));
         InterleavedU8 found = callBoofCV(hook, () -> GBlurImageOps.gaussian(input, null, -1, 2, -1, 3, null));

@@ -7,6 +7,7 @@ import boofcv.core.image.GeneralizedImageOps;
 import boofcv.core.image.border.FactoryImageBorder;
 import boofcv.factory.filter.kernel.FactoryKernel;
 import boofcv.factory.filter.kernel.FactoryKernelGaussian;
+import boofcv.override.BOverrideUnsupportedException;
 import boofcv.struct.border.BorderType;
 import boofcv.struct.border.ImageBorder;
 import boofcv.struct.convolve.Kernel1D;
@@ -97,7 +98,7 @@ public abstract class NativeConvolveImageChecks extends BoofCPPStandardJUnit {
         }
     }
 
-    /// Input types the variant doesn't support throw a RuntimeException, so BoofCV uses its Java code
+    /// Input types the variant doesn't support throw BOverrideUnsupportedException, so BoofCV uses its Java code
     @Test public void unsupportedTypesThrow() {
         for (Class type : BoofCPPTesting.unsupported(imageTypes)) {
             ImageGray input = GeneralizedImageOps.createSingleBand(type, 10, 8);
@@ -114,9 +115,9 @@ public abstract class NativeConvolveImageChecks extends BoofCPPStandardJUnit {
                 kernel1 = new Kernel1D_S32(3, new int[]{1, 2, 1});
                 kernel2 = new Kernel2D_S32(3, new int[]{1, 2, 1, 2, 4, 2, 1, 2, 1});
             }
-            assertThrows(RuntimeException.class, () -> horizontal.horizontal(kernel1, input, output, BorderType.EXTENDED));
-            assertThrows(RuntimeException.class, () -> vertical.vertical(kernel1, input, output, BorderType.EXTENDED));
-            assertThrows(RuntimeException.class, () -> convolve.convolve(kernel2, input, output, BorderType.EXTENDED));
+            assertThrows(BOverrideUnsupportedException.class, () -> horizontal.horizontal(kernel1, input, output, BorderType.EXTENDED));
+            assertThrows(BOverrideUnsupportedException.class, () -> vertical.vertical(kernel1, input, output, BorderType.EXTENDED));
+            assertThrows(BOverrideUnsupportedException.class, () -> convolve.convolve(kernel2, input, output, BorderType.EXTENDED));
         }
     }
 

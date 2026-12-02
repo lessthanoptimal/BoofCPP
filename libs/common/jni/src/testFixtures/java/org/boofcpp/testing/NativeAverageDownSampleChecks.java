@@ -5,6 +5,7 @@ import boofcv.alg.filter.misc.AverageDownSampleOps;
 import boofcv.alg.filter.misc.BOverrideAverageDownSampleOps;
 import boofcv.alg.misc.GImageMiscOps;
 import boofcv.core.image.GeneralizedImageOps;
+import boofcv.override.BOverrideUnsupportedException;
 import boofcv.struct.image.GrayF32;
 import boofcv.struct.image.GrayF64;
 import boofcv.struct.image.GrayS16;
@@ -96,17 +97,17 @@ public abstract class NativeAverageDownSampleChecks extends BoofCPPStandardJUnit
         assertThrows(RuntimeException.class, () -> square.processDown(input, 2, new GrayU16(10, 8)));
     }
 
-    /// Types the variant doesn't support throw a RuntimeException, so BoofCV uses its own code
+    /// Types the variant doesn't support throw BOverrideUnsupportedException, so BoofCV uses its own code
     @Test public void unsupportedTypesThrow() {
         for (Class type : BoofCPPTesting.unsupported(imageTypes)) {
             ImageGray input = GeneralizedImageOps.createSingleBand(type, 20, 15);
-            assertThrows(RuntimeException.class, () -> square.processDown(input, 2, createOutput(input, 2)));
+            assertThrows(BOverrideUnsupportedException.class, () -> square.processDown(input, 2, createOutput(input, 2)));
         }
         for (Class type : BoofCPPTesting.unsupported(generalTypes.toArray(new Class[0]))) {
             ImageGray input = GeneralizedImageOps.createSingleBand(type, 20, 15);
             ImageGray output = GeneralizedImageOps.createSingleBand(type, 10, 5);
-            assertThrows(RuntimeException.class, () -> general.processDown(input, false, output, null));
-            assertThrows(RuntimeException.class, () -> horizontal.processHorizontal(input, false,
+            assertThrows(BOverrideUnsupportedException.class, () -> general.processDown(input, false, output, null));
+            assertThrows(BOverrideUnsupportedException.class, () -> horizontal.processHorizontal(input, false,
                     new GrayF32(10, 15)));
         }
     }

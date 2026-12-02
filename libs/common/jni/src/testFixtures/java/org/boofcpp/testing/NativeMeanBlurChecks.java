@@ -6,6 +6,7 @@ import boofcv.core.image.GeneralizedImageOps;
 import boofcv.core.image.border.BorderIndex1D_Extend;
 import boofcv.core.image.border.BorderIndex1D_Wrap;
 import boofcv.core.image.border.FactoryImageBorder;
+import boofcv.override.BOverrideUnsupportedException;
 import boofcv.struct.border.BorderType;
 import boofcv.struct.border.ImageBorder;
 import boofcv.struct.border.ImageBorder1D_F32;
@@ -76,12 +77,12 @@ public abstract class NativeMeanBlurChecks extends BoofCPPStandardJUnit {
         }
     }
 
-    /// Types the variant doesn't support throw a RuntimeException, so BoofCV uses its Java code
+    /// Types the variant doesn't support throw BOverrideUnsupportedException, so BoofCV uses its Java code
     @Test public void unsupportedTypesThrow() {
         for (Class type : BoofCPPTesting.unsupported(imageTypes)) {
             ImageGray input = GeneralizedImageOps.createSingleBand(type, 20, 15);
             for (BorderType border : new BorderType[]{BorderType.NORMALIZED, BorderType.EXTENDED}) {
-                assertThrows(RuntimeException.class, () ->
+                assertThrows(BOverrideUnsupportedException.class, () ->
                         hook.processMean(input, input.createSameShape(), 2, 2, border, null));
             }
         }

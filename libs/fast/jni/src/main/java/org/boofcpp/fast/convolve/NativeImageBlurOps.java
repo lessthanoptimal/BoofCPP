@@ -1,6 +1,7 @@
 package org.boofcpp.fast.convolve;
 
 import boofcv.alg.filter.blur.BOverrideBlurImageOps;
+import boofcv.override.BOverrideUnsupportedException;
 import boofcv.struct.border.BorderType;
 import boofcv.struct.image.GrayF32;
 import boofcv.struct.image.GrayF64;
@@ -8,8 +9,8 @@ import boofcv.struct.image.ImageBase;
 import org.boofcpp.NativeImageBorder;
 
 /// Fast's native mean blur, without and with a border, for GrayF32 and GrayF64. Everything else goes to the hook it
-/// replaced, e.g. strict's. Without one, it throws a RuntimeException, which causes BoofCV to fall back to its Java
-/// implementation.
+/// replaced, e.g. strict's. Without one, it throws a BOverrideUnsupportedException, which causes BoofCV to fall back to
+/// its Java implementation.
 ///
 /// BOOFCPP_OVERRIDE BOverrideBlurImageOps.mean
 public class NativeImageBlurOps<T extends ImageBase<T>> implements BOverrideBlurImageOps.Mean<T> {
@@ -49,7 +50,7 @@ public class NativeImageBlurOps<T extends ImageBase<T>> implements BOverrideBlur
 
     private BOverrideBlurImageOps.Mean<T> previous() {
         if (previous == null)
-            throw new RuntimeException("Not supported by fast");
+            throw new BOverrideUnsupportedException("Not supported by fast");
         return previous;
     }
 

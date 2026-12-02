@@ -4,6 +4,7 @@ import boofcv.alg.filter.convolve.BOverrideConvolveImageNormalized;
 import boofcv.alg.filter.convolve.GConvolveImageOps;
 import boofcv.core.image.GeneralizedImageOps;
 import boofcv.factory.filter.kernel.FactoryKernelGaussian;
+import boofcv.override.BOverrideUnsupportedException;
 import boofcv.struct.convolve.Kernel1D;
 import boofcv.struct.convolve.Kernel1D_F32;
 import boofcv.struct.convolve.Kernel1D_F64;
@@ -102,15 +103,15 @@ public abstract class NativeConvolveNormalizedChecks extends BoofCPPStandardJUni
         }
     }
 
-    /// Types the variant doesn't support throw a RuntimeException, so BoofCV uses its Java code
+    /// Types the variant doesn't support throw BOverrideUnsupportedException, so BoofCV uses its Java code
     @Test public void unsupportedTypesThrow() {
         for (Class type : BoofCPPTesting.unsupported(imageTypes)) {
             ImageGray input = GeneralizedImageOps.createSingleBand(type, 10, 8);
             Kernel1D kernel = new Kernel1D_S32(3, new int[]{1, 2, 1});
-            assertThrows(RuntimeException.class, () -> horizontal.horizontal(kernel, input, input.createSameShape()));
-            assertThrows(RuntimeException.class, () -> vertical.vertical(kernel, input, input.createSameShape()));
+            assertThrows(BOverrideUnsupportedException.class, () -> horizontal.horizontal(kernel, input, input.createSameShape()));
+            assertThrows(BOverrideUnsupportedException.class, () -> vertical.vertical(kernel, input, input.createSameShape()));
             Kernel2D kernel2 = new Kernel2D_S32(3, new int[]{1, 2, 1, 2, 4, 2, 1, 2, 1});
-            assertThrows(RuntimeException.class, () -> convolve.convolve(kernel2, input, input.createSameShape()));
+            assertThrows(BOverrideUnsupportedException.class, () -> convolve.convolve(kernel2, input, input.createSameShape()));
         }
     }
 

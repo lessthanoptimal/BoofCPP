@@ -5,6 +5,7 @@ import boofcv.abst.filter.binary.InputToBinary;
 import boofcv.alg.misc.GImageMiscOps;
 import boofcv.core.image.GeneralizedImageOps;
 import boofcv.override.BOverrideManager;
+import boofcv.override.BOverrideUnsupportedException;
 import boofcv.struct.ConfigLength;
 import boofcv.struct.image.GrayU8;
 import boofcv.struct.image.ImageGray;
@@ -44,13 +45,14 @@ public abstract class ThresholdChecks extends BoofCPPStandardJUnit {
         BOverrideManager.clear();
     }
 
-    /// Types the variant doesn't support return null or throw a RuntimeException, so BoofCV uses its own filter
+    /// Types the variant doesn't support return null or throw BOverrideUnsupportedException, so BoofCV uses its own
+    /// filter
     @Test public void unsupportedTypesDecline() {
         for (Class type : BoofCPPTesting.unsupported(imageTypes)) {
             InputToBinary filter;
             try {
                 filter = create(type);
-            } catch (RuntimeException ignore) {
+            } catch (BOverrideUnsupportedException ignore) {
                 continue;
             }
             assertNull(filter, type.getSimpleName());

@@ -1,6 +1,7 @@
 package org.boofcpp.threshold;
 
 import boofcv.abst.filter.binary.InputToBinary;
+import boofcv.override.BOverrideUnsupportedException;
 import boofcv.struct.ConfigLength;
 import boofcv.struct.image.GrayF32;
 import boofcv.struct.image.GrayF64;
@@ -22,13 +23,13 @@ public abstract class NativeThresholdBase <T extends ImageGray<T>> extends Nativ
     /// Types of BoofCV's local mean and Gaussian thresholds
     protected static final Class<?>[] LOCAL_TYPES = {GrayU8.class, GrayU16.class, GrayF32.class};
 
-    /// Native supports GrayU8 and GrayF32. Other types throw an IllegalArgumentException, which makes BoofCV use its
-    /// Java filter
+    /// Native supports GrayU8 and GrayF32. Other types throw a BOverrideUnsupportedException, which makes BoofCV use
+    /// its Java filter
     public NativeThresholdBase( Class<T> inputType ) {
         this(inputType, GrayU8.class, GrayF32.class);
     }
 
-    /// Native supports 'supported'. Other types throw an IllegalArgumentException, which makes BoofCV use its Java
+    /// Native supports 'supported'. Other types throw a BOverrideUnsupportedException, which makes BoofCV use its Java
     /// filter
     protected NativeThresholdBase( Class<T> inputType, Class<?>... supported ) {
         super(inputType);
@@ -36,7 +37,7 @@ public abstract class NativeThresholdBase <T extends ImageGray<T>> extends Nativ
             if (type == inputType)
                 return;
         }
-        throw new IllegalArgumentException("Unsupported image type " + inputType.getSimpleName());
+        throw new BOverrideUnsupportedException("Unsupported image type " + inputType.getSimpleName());
     }
 
     /// 'filter' if it takes 'inputType', otherwise 'filter' behind a NativeInputToBinarySwitch, which converts the
