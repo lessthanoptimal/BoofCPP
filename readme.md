@@ -35,6 +35,8 @@ On Android, `boofcpp-android` has the native libraries instead of the platform j
 implementation("org.boofcpp:boofcpp-strict:$boofcppVersion")
 implementation("org.boofcpp:boofcpp-android:$boofcppVersion")
 ```
+An app minified with R8 needs no rules for BoofCPP, since `boofcpp-common` includes them. BoofCV still needs
+`-dontwarn lombok.**` and `-dontwarn org.jetbrains.annotations.**`.
 
 In your Java code you will need to load the hooks into BoofCV. See [examples/readme.md](examples/readme.md)
 for how to do that. For best performance, we suggest you profile your computer and let BoofCPP decide which ops it should override, see [Architecture Profile](#architecture-profile).
