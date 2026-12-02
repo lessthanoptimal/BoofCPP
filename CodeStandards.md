@@ -76,7 +76,8 @@
   - Common's C++ code is a shared library that every variant's libraries link, so variants used together share one
     thread pool. A JNI library contains the rest of its variant's code, and its native jar also has the common
     library, so it needs no other jar. `./gradlew nativeJarCheck` loads each one from its jar alone
-  - If a configuration isn't supported natively, BoofCV must fall back to its Java implementation, e.g. the override returns `null`
+  - If a configuration isn't supported natively, BoofCV must fall back to its Java implementation: the override returns
+    `null` or throws `BOverrideUnsupportedException`. Any other exception reaches the caller
 
 ## Compositional testing
 

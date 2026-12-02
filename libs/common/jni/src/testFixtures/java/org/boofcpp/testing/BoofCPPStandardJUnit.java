@@ -3,20 +3,9 @@ package org.boofcpp.testing;
 import boofcv.BoofTesting;
 import boofcv.alg.misc.GImageMiscOps;
 import boofcv.core.image.GeneralizedImageOps;
-import boofcv.override.BOverrideFailures;
-import boofcv.override.BOverrideManager;
 import boofcv.struct.image.ImageGray;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
 
-import java.lang.reflect.Field;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Map;
 import java.util.Random;
-import java.util.TreeMap;
-
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /// Every JUnit test class extends this, which TestEnforceCodeStandards checks in each module
 public class BoofCPPStandardJUnit {
@@ -24,39 +13,6 @@ public class BoofCPPStandardJUnit {
 
     /// Tolerance of the variant being tested. Strict's results must be identical, so a fast test class sets it
     protected Tolerance tolerance = Tolerance.IDENTICAL;
-
-    @BeforeEach void resetOverrideFailures() {
-        overrideFailures().values().forEach(BOverrideFailures::reset);
-    }
-
-    /// A hook that throws anything but BOverrideUnsupportedException has failed, and BoofCV quietly used its Java code
-    /// instead. No test may leave such a failure in any BoofCV override class
-    @AfterEach void noOverrideFailures() {
-        List<String> failed = new ArrayList<>();
-        overrideFailures().forEach(( name, failures ) -> {
-            if (failures.getCount() > 0)
-                failed.add(name + " " + failures.getCount() + " times, last " + failures.getLast());
-            failures.reset();
-        });
-        assertTrue(failed.isEmpty(), "Hooks failed: " + failed);
-    }
-
-    /// The failures of each registered BoofCV override class that has them, by class name
-    private static Map<String, BOverrideFailures> overrideFailures() {
-        Map<String, BOverrideFailures> found = new TreeMap<>();
-        List<Class> registered = new ArrayList<>(BOverrideManager.list);
-        for (Class<?> type : registered) {
-            try {
-                Field field = type.getField("failures");
-                found.put(type.getSimpleName(), (BOverrideFailures)field.get(null));
-            } catch (NoSuchFieldException ignore) {
-                // its overrides can't fail quietly
-            } catch (IllegalAccessException e) {
-                throw new IllegalStateException(e);
-            }
-        }
-        return found;
-    }
 
     /// Results must be within 'tolerance'. See [BoofCPPTesting#assertMatches(ImageGray, ImageGray, Tolerance, double)]
     protected void assertMatches( ImageGray<?> expected, ImageGray<?> found ) {
