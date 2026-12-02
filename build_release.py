@@ -61,9 +61,10 @@ def release_tag(version):
 
 
 def build_natives():
-    """Builds this platform's native libraries and copies its native jars into release/natives"""
-    if os.path.isdir("build_release"):
-        shutil.rmtree("build_release")
+    """Builds this platform's native libraries and replaces release/natives with its native jars"""
+    for directory in ["build_release", NATIVES]:
+        if os.path.isdir(directory):
+            shutil.rmtree(directory)
     # Windows builds with MinGW and Ninja, which name libraries like the other platforms, e.g. libJNIBoofCPP.dll
     generator = ["-G", "Ninja"] if os.name == "nt" else []
     run_command(["cmake", "-S", ".", "-B", "build_release", "-DCMAKE_BUILD_TYPE=Release"] + generator)
