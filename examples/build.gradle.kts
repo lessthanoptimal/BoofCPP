@@ -37,10 +37,10 @@ val boofcppVersion: String = libs.versions.boofcpp.get()
 
 dependencies {
     // The Java code of each library, and its native libraries for this platform
-    implementation("org.boofcpp:boofcpp-strict:$boofcppVersion")
-    implementation("org.boofcpp:boofcpp-strict:$boofcppVersion:$platform")
-    implementation("org.boofcpp:boofcpp-fast:$boofcppVersion")
-    implementation("org.boofcpp:boofcpp-fast:$boofcppVersion:$platform")
+    implementation("org.boofcv:boofcpp-strict:$boofcppVersion")
+    implementation("org.boofcv:boofcpp-strict:$boofcppVersion:$platform")
+    implementation("org.boofcv:boofcpp-fast:$boofcppVersion")
+    implementation("org.boofcv:boofcpp-fast:$boofcppVersion:$platform")
     implementation(libs.boofcv.ip)
 }
 

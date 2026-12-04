@@ -20,10 +20,10 @@ BoofCPP is on Maven Central, with native libraries for linux-x86_64, windows-x86
 val boofcppVersion = "1.6.1-SNAPSHOT"
 
 dependencies {
-    implementation("org.boofcpp:boofcpp-strict:$boofcppVersion")
-    runtimeOnly("org.boofcpp:boofcpp-strict:$boofcppVersion:linux-x86_64")
-    runtimeOnly("org.boofcpp:boofcpp-strict:$boofcppVersion:windows-x86_64")
-    runtimeOnly("org.boofcpp:boofcpp-strict:$boofcppVersion:macosx-arm64")
+    implementation("org.boofcv:boofcpp-strict:$boofcppVersion")
+    runtimeOnly("org.boofcv:boofcpp-strict:$boofcppVersion:linux-x86_64")
+    runtimeOnly("org.boofcv:boofcpp-strict:$boofcppVersion:windows-x86_64")
+    runtimeOnly("org.boofcv:boofcpp-strict:$boofcppVersion:macosx-arm64")
 }
 ```
 To also use `boofcpp-fast` (faster, but its results differ slightly from Java's), add its dependencies the same way and
@@ -32,8 +32,8 @@ keep strict's. Strict handles the ops fast doesn't have, so call `BoofCPPFast.in
 
 On Android, `boofcpp-android` has the native libraries instead of the platform jars:
 ```kotlin
-implementation("org.boofcpp:boofcpp-strict:$boofcppVersion")
-implementation("org.boofcpp:boofcpp-android:$boofcppVersion")
+implementation("org.boofcv:boofcpp-strict:$boofcppVersion")
+implementation("org.boofcv:boofcpp-android:$boofcppVersion")
 ```
 An app minified with R8 needs no rules for BoofCPP, since `boofcpp-common` includes them. BoofCV still needs
 `-dontwarn lombok.**` and `-dontwarn org.jetbrains.annotations.**`.
