@@ -11,6 +11,15 @@ target_include_directories(BoofCPPCommon PUBLIC include)
 # BoofConcurrency's thread pool
 find_package(Threads REQUIRED)
 target_link_libraries(BoofCPPCommon PUBLIC Threads::Threads)
+# The git SHA every native library has compiled in, which publishing checks. It's checked at every build, not only
+# when CMake configures
+set(BOOFCPP_GIT_HEADER ${CMAKE_BINARY_DIR}/generated/boofcpp_git.h)
+add_custom_target(BoofCPPGitVersion
+        COMMAND ${CMAKE_COMMAND} -DSOURCE_DIR=${CMAKE_SOURCE_DIR} -DOUTPUT=${BOOFCPP_GIT_HEADER}
+                -P ${CMAKE_CURRENT_SOURCE_DIR}/git_version.cmake
+        BYPRODUCTS ${BOOFCPP_GIT_HEADER})
+add_dependencies(BoofCPPCommon BoofCPPGitVersion)
+target_include_directories(BoofCPPCommon PRIVATE ${CMAKE_BINARY_DIR}/generated)
 # Each variant's native jar packages it from here
 set_target_properties(BoofCPPCommon PROPERTIES LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/boofcpp-common
         WINDOWS_EXPORT_ALL_SYMBOLS ON)
@@ -25,6 +34,7 @@ if (test)
     include_directories(${gtest_SOURCE_DIR}/include ${gtest_SOURCE_DIR})
 
     list(APPEND CommonTestList test_base_types)
+    list(APPEND CommonTestList test_build_info)
     list(APPEND CommonTestList test_concurrency)
     list(APPEND CommonTestList test_config_disparity)
     list(APPEND CommonTestList test_config_types)

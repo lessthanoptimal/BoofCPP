@@ -106,6 +106,7 @@ Publish into your local Maven repo so that it can be used in external projects:
 ```bash
 ./gradlew publishToMavenLocal
 ```
+Publishing fails if a native library wasn't built from the checked out commit, so rebuild with CMake after a pull.
 
 ## Android
 

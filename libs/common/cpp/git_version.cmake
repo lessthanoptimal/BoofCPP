@@ -1,5 +1,6 @@
 # Writes OUTPUT, a header with the git SHA of SOURCE_DIR and whether tracked files have changes, for
-# native_build_info(). The file only changes when they do, so an unchanged checkout doesn't recompile anything
+# native_build_info() and common_git_sha(). The file only changes when they do, so an unchanged checkout doesn't
+# recompile anything
 find_package(Git QUIET)
 set(SHA "unknown")
 set(DIRTY 0)
