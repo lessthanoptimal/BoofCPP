@@ -105,12 +105,13 @@ release = ["-Pnative_release=" + NATIVES]
 if target == "github":
     tag = release_tag(version)
     build_natives()
+    run_command([gradlew] + release + ["checkNativeCommit"])
     upload_to_github(tag, version)
 elif target == "central":
     tag = release_tag(version)
     download_from_github(tag, version)
     # No native build here, so every run needs release/natives
-    run_command([gradlew] + release + ["checkReadmeVersion"])
+    run_command([gradlew] + release + ["checkNativeCommit", "checkReadmeVersion"])
     run_command([gradlew] + release + ["publishToSonatype", "-Dorg.gradle.parallel=false"])
     run_command([gradlew] + release + ["findSonatypeStagingRepository", "closeSonatypeStagingRepository"])
     run_command([gradlew] + release + ["findSonatypeStagingRepository", "releaseSonatypeStagingRepository"])

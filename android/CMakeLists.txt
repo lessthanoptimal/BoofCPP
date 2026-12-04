@@ -21,7 +21,7 @@ include_directories( ${path_to_libs}/common/cpp/include ${path_to_libs}/strict/c
 set(BOOFCPP_GIT_HEADER ${CMAKE_CURRENT_BINARY_DIR}/generated/boofcpp_git.h)
 add_custom_target(BoofCPPGitVersion
         COMMAND ${CMAKE_COMMAND} -DSOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}/.. -DOUTPUT=${BOOFCPP_GIT_HEADER}
-                -P ${path_to_libs}/common/jni/git_version.cmake
+                -P ${path_to_libs}/common/cpp/git_version.cmake
         BYPRODUCTS ${BOOFCPP_GIT_HEADER})
 include_directories(${CMAKE_CURRENT_BINARY_DIR}/generated)
 
@@ -31,6 +31,7 @@ include_directories(${CMAKE_CURRENT_BINARY_DIR}/generated)
 # Every variant's JNI library links it, so they share one thread pool
 file(GLOB COMMON_SRCS ${path_to_libs}/common/cpp/src/*.cpp)
 add_library(BoofCPPCommon SHARED ${COMMON_SRCS})
+add_dependencies(BoofCPPCommon BoofCPPGitVersion)
 
 add_library(JNIBoofCPP SHARED
         ${BOOFCPP_SRCS} ${BOOFCPP_HDRS}

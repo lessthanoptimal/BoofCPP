@@ -34,6 +34,25 @@ tasks.register("checkReadmeVersion") {
     }
 }
 
+// Fails if a native library wasn't built from git HEAD, the commit of the Java code: this platform's in the native
+// build directory, or with -Pnative_release=<directory>, every platform's in the native jars there. Everything that's
+// published depends on it, so nothing is uploaded when it fails. build_release.py runs it before uploading native jars
+val checkNativeCommit by tasks.registering {
+    description = "Fails if a native library wasn't built from git HEAD"
+    val nativeBuild = file(providers.gradleProperty("native_build_location").getOrElse("build"))
+    val releaseNatives = providers.gradleProperty("native_release").orNull?.let { file(it) }
+    val sha = providers.exec { commandLine("git", "rev-parse", "HEAD") }.standardOutput.asText.map { it.trim() }
+    doLast {
+        val modules = subprojects.mapNotNull { p ->
+            p.extensions.findByType(NativeLibraryExtension::class.java)?.let {
+                NativeModule(p.name, p.version.toString(), it.name.get(), it.directory.get())
+            }
+        }
+        checkNativeCommit(sha.get(), modules, nativeBuild, releaseNatives)
+    }
+}
+subprojects { tasks.withType<AbstractPublishToMaven>().configureEach { dependsOn(checkNativeCommit) } }
+
 // Closes and releases Maven Central's staging repository after publishToSonatype. Only configured when the
 // ossrhUsername and ossrhPassword Gradle properties are set, e.g. in ~/.gradle/gradle.properties
 if (project.hasProperty("ossrhUsername")) {
