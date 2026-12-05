@@ -50,6 +50,8 @@ def boofcpp_version():
 def release_tag(version):
     """The tag v<version>, which must be checked out with no changes to tracked files"""
     tag = "v" + version
+    if version.endswith("-SNAPSHOT"):
+        fail(version + " is a SNAPSHOT. Releases need a stable version in gradle/libs.versions.toml")
     tags = subprocess.check_output(["git", "tag", "--points-at", "HEAD"], text=True).split()
     if tag not in tags:
         fail("HEAD must be the release tag " + tag)
@@ -58,6 +60,16 @@ def release_tag(version):
     if shutil.which("gh") is None:
         fail("gh, the GitHub CLI, is needed: https://cli.github.com, then gh auth login")
     return tag
+
+
+def has_android_sdk():
+    """Finds the Android SDK the way settings.gradle.kts does, which skips the Android module without one"""
+    if os.environ.get("ANDROID_HOME") or os.environ.get("ANDROID_SDK_ROOT"):
+        return True
+    if not os.path.isfile("local.properties"):
+        return False
+    with open("local.properties") as f:
+        return re.search(r"^\s*sdk\.dir\s*[=:]", f.read(), re.MULTILINE) is not None
 
 
 def build_natives():
@@ -109,6 +121,8 @@ if target == "github":
     upload_to_github(tag, version)
 elif target == "central":
     tag = release_tag(version)
+    if not has_android_sdk():
+        fail("No Android SDK, so Android's AAR wouldn't be published. Set ANDROID_HOME or sdk.dir in local.properties")
     download_from_github(tag, version)
     # No native build here, so every run needs release/natives
     run_command([gradlew] + release + ["checkNativeCommit", "checkReadmeVersion"])
