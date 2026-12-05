@@ -20,9 +20,10 @@ add_custom_target(BoofCPPGitVersion
         BYPRODUCTS ${BOOFCPP_GIT_HEADER})
 add_dependencies(BoofCPPCommon BoofCPPGitVersion)
 target_include_directories(BoofCPPCommon PRIVATE ${CMAKE_BINARY_DIR}/generated)
-# Each variant's native jar packages it from here
+# Each variant's native jar packages it from here. A Windows DLL goes to RUNTIME_OUTPUT_DIRECTORY
 set_target_properties(BoofCPPCommon PROPERTIES LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/boofcpp-common
-        WINDOWS_EXPORT_ALL_SYMBOLS ON)
+        RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/boofcpp-common WINDOWS_EXPORT_ALL_SYMBOLS ON)
+boofcpp_copy_dll(BoofCPPCommon libs/common/cpp libs/strict/cpp libs/fast/cpp benchmark)
 
 install(TARGETS BoofCPPCommon DESTINATION lib ARCHIVE DESTINATION lib)
 

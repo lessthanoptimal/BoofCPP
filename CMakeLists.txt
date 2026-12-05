@@ -46,6 +46,17 @@ ENDIF()
 option(test "Build all tests." ON) # Makes boolean 'test' available.
 enable_testing()
 
+# Windows looks for a program's DLLs next to it or on PATH, so this copies 'library' into the build directory's
+# subdirectories in ARGN, next to their tests and benchmarks, each time it's built
+function(boofcpp_copy_dll library)
+    if(WIN32)
+        foreach(directory ${ARGN})
+            add_custom_command(TARGET ${library} POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                    $<TARGET_FILE:${library}> ${CMAKE_BINARY_DIR}/${directory})
+        endforeach()
+    endif()
+endfunction()
+
 add_subdirectory(libs/common/cpp)
 add_subdirectory(libs/strict/cpp)
 add_subdirectory(libs/fast/cpp)

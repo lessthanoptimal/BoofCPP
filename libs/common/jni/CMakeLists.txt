@@ -29,4 +29,5 @@ target_compile_definitions(JNIBoofCPPCommon PRIVATE BOOFCPP_BUILD_TYPE="${CMAKE_
 # Test-only JNI library for common's Java tests, e.g. NativeConfigs and NativeToggleCall. Not packaged in any jar
 add_library(JNIBoofCPPCommonTest SHARED src/test/cpp/ConfigTestsJNI.cpp src/test/cpp/ConcurrencyTestsJNI.cpp)
 target_link_libraries(JNIBoofCPPCommonTest JNIBoofCPPCommon)
-set_target_properties(JNIBoofCPPCommonTest PROPERTIES LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/boofcpp-common-test)
+set_target_properties(JNIBoofCPPCommonTest PROPERTIES LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/boofcpp-common-test
+        RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/boofcpp-common-test)

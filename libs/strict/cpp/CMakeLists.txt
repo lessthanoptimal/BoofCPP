@@ -13,6 +13,7 @@ set_target_properties(BoofCPPObjects PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 add_library(BoofCPP SHARED)
 target_link_libraries(BoofCPP PUBLIC BoofCPPObjects)
+boofcpp_copy_dll(BoofCPP benchmark)
 
 # Install library
 install(TARGETS BoofCPP DESTINATION lib ARCHIVE DESTINATION lib)
