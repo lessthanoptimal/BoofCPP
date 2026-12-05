@@ -187,8 +187,6 @@ namespace {
             resize(workers);
         }
 
-        ~Pool() { resize(0); }
-
         /// Replaces the workers with 'count' new ones, at most 'capacity'. Workers finish the job they're on first
         void resize( uint32_t count ) {
             count = std::min(count, capacity);
@@ -354,10 +352,12 @@ namespace {
         return values;
     }
 
-    /// Created on first use, with one worker less than max_threads(), since the calling thread works too
+    /// Created on first use, with one worker less than max_threads(), since the calling thread works too. Never
+    /// destroyed, so exiting doesn't wait for the workers: Windows destroys a DLL's statics after it has ended the
+    /// process's threads, and waiting for them then can hang
     Pool& pool() {
-        static Pool instance(max_threads_value().load() - 1);
-        return instance;
+        static Pool* const instance = new Pool(max_threads_value().load() - 1);
+        return *instance;
     }
 }
 
