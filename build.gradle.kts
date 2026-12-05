@@ -67,8 +67,3 @@ if (project.hasProperty("ossrhUsername")) {
         }
     }
 }
-
-tasks.wrapper {
-    distributionType = Wrapper.DistributionType.BIN
-    gradleVersion = "9.2.0"
-}
