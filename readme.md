@@ -48,8 +48,8 @@ These are instructions for how to build BoofCPP from source.
 ## Dependencies
 
 The main source code has no external dependencies, making it very easy to build. It needs a C++17 compiler and
-CMake. CMake needs an installed JDK for the JNI library. Gradle needs JDK 17 or newer and downloads JDK 25 to build the
-Java library. Unit tests and benchmarks have external dependencies. First make sure you have
+CMake. CMake needs an installed JDK for the JNI library. Starting Gradle needs JDK 11 or newer then downloads its
+dependencies as needed. Unit tests and benchmarks have external dependencies. First make sure you have
 the gtest (unit tests) source code checked out, from the root of the repository:
 ```bash
 git submodule update --init --recursive
