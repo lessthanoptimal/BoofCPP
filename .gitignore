@@ -18,6 +18,7 @@ android/build/
 local.properties
 libs/*/jni/build/
 libs/benchmark/build/
+libs/benchmark-android/build/
 buildSrc/build/
 BoofCPPVersion.java
 examples/build/
