@@ -15,7 +15,6 @@ import org.boofcpp.benchmark.Hook;
 import org.boofcpp.benchmark.Images;
 import org.boofcpp.benchmark.ImplementationBenchmark;
 import org.openjdk.jmh.annotations.*;
-import org.openjdk.jmh.infra.BenchmarkParams;
 
 /// Convolutions of the test image with Gaussian kernels of radius 5 and an extended border, with BoofCV's
 /// GConvolveImageOps. U8 images give S16 images
@@ -30,8 +29,8 @@ public class ConvolveBenchmark extends ImplementationBenchmark {
     Kernel2D kernel2D;
     ImageBorder border;
 
-    @Setup public void setup( BenchmarkParams params ) {
-        String op = setupImplementation(params);
+    @Override public void setup( String op ) {
+        setupImplementation();
         input = Images.testImage(type);
         output = input instanceof GrayU8 ? input.createSameShape(GrayS16.class) : (ImageGray)input.createSameShape();
         kernel1D = FactoryKernelGaussian.gaussian1D(input.getClass(), -1, 5);

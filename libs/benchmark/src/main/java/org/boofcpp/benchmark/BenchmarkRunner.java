@@ -277,7 +277,7 @@ public class BenchmarkRunner {
     }
 
     /// 1, half the cores and every core, without repeats
-    static String[] defaultThreads( int cores ) {
+    public static String[] defaultThreads( int cores ) {
         var counts = new LinkedHashSet<String>();
         for (int count : new int[]{1, Math.max(1, cores/2), cores})
             counts.add(String.valueOf(count));
@@ -304,7 +304,7 @@ public class BenchmarkRunner {
         return found;
     }
 
-    static Hook hookAnnotation( String benchmark ) throws Exception {
+    public static Hook hookAnnotation( String benchmark ) throws Exception {
         int split = benchmark.lastIndexOf('.');
         String name = benchmark.substring(split + 1);
         // A benchmark method can take its own @State as an argument
@@ -316,7 +316,7 @@ public class BenchmarkRunner {
     }
 
     /// Implementations that have the op, e.g. "org.boofcpp.benchmark.threshold.ThresholdingBenchmark.global_otsu"
-    static List<Implementation> implementationsOf( String benchmark ) throws Exception {
+    public static List<Implementation> implementationsOf( String benchmark ) throws Exception {
         Hook hook = hookAnnotation(benchmark);
         Field field = hook.type().getField(hook.field());
         List<Implementation> found = new ArrayList<>();

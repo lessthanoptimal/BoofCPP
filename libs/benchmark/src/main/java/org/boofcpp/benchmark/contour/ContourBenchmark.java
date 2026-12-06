@@ -13,7 +13,6 @@ import org.boofcpp.benchmark.Images;
 import org.boofcpp.benchmark.ImplementationBenchmark;
 import org.ddogleg.struct.DogArray;
 import org.openjdk.jmh.annotations.*;
-import org.openjdk.jmh.infra.BenchmarkParams;
 
 import java.util.List;
 
@@ -27,8 +26,8 @@ public class ContourBenchmark extends ImplementationBenchmark {
     BinaryLabelContourFinder alg;
     DogArray<Point2D_I32> contour = new DogArray<>(Point2D_I32::new);
 
-    @Setup public void setup( BenchmarkParams params ) {
-        setupImplementation(params);
+    @Override public void setup( String op ) {
+        setupImplementation();
         var input = (GrayU8)Images.testImage("U8");
         binary = input.createSameShape();
         FactoryThresholdBinary.globalOtsu(0, 255, 1.0, true, GrayU8.class).process(input, binary);

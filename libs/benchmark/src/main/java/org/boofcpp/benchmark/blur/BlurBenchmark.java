@@ -10,7 +10,6 @@ import org.boofcpp.benchmark.Hook;
 import org.boofcpp.benchmark.Images;
 import org.boofcpp.benchmark.ImplementationBenchmark;
 import org.openjdk.jmh.annotations.*;
-import org.openjdk.jmh.infra.BenchmarkParams;
 
 /// Mean and Gaussian blurs of radius 5 of the test image with BoofCV's GBlurImageOps. mean_with_border reflects the
 /// image at its border
@@ -24,8 +23,8 @@ public class BlurBenchmark extends ImplementationBenchmark {
     ImageGray input, output, storage;
     ImageBorder border;
 
-    @Setup public void setup( BenchmarkParams params ) {
-        String op = setupImplementation(params);
+    @Override public void setup( String op ) {
+        setupImplementation();
         input = Images.testImage(type);
         output = (ImageGray)input.createSameShape();
         storage = (ImageGray)input.createSameShape();

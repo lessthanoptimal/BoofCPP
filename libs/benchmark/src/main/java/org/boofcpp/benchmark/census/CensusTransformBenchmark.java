@@ -18,7 +18,6 @@ import org.boofcpp.benchmark.Hook;
 import org.boofcpp.benchmark.ImplementationBenchmark;
 import org.ddogleg.struct.DogArray;
 import org.openjdk.jmh.annotations.*;
-import org.openjdk.jmh.infra.BenchmarkParams;
 
 import java.util.Random;
 
@@ -42,8 +41,8 @@ public class CensusTransformBenchmark extends ImplementationBenchmark {
     GrayS32 dense5x5 = new GrayS32(1, 1);
     GrayS64 sampleS64 = new GrayS64(1, 1);
 
-    @Setup public void setup( BenchmarkParams params ) {
-        String op = setupImplementation(params);
+    @Override public void setup( String op ) {
+        setupImplementation();
         input = GeneralizedImageOps.createSingleBand(ImageDataType.valueOf(type), size, size);
         GImageMiscOps.fillUniform(input, new Random(234), 0, 200);
         border = FactoryImageBorder.single(BorderType.REFLECT, input.getClass());

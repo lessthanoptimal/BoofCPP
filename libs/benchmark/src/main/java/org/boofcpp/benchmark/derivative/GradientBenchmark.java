@@ -18,7 +18,6 @@ import org.boofcpp.benchmark.Hook;
 import org.boofcpp.benchmark.Images;
 import org.boofcpp.benchmark.ImplementationBenchmark;
 import org.openjdk.jmh.annotations.*;
-import org.openjdk.jmh.infra.BenchmarkParams;
 
 /// Image gradients of the test image through each gradient class's process(), with a reflected border
 @State(Scope.Benchmark)
@@ -34,16 +33,16 @@ public class GradientBenchmark extends ImplementationBenchmark {
     ImageBorder border;
     Runnable gradient;
 
-    @Setup public void setup( BenchmarkParams params ) {
-        setupImplementation(params);
+    @Override public void setup( String op ) {
+        setupImplementation();
         input = Images.testImage(type);
         // integer images give GrayS16 derivatives
         Class derivType = type.equals("F32") ? GrayF32.class : GrayS16.class;
         derivX = (ImageGray)ImageGray.create(derivType, input.width, input.height);
         derivY = (ImageGray)ImageGray.create(derivType, input.width, input.height);
         border = FactoryImageBorder.wrap(BorderType.REFLECT, input);
-        DerivativeType op = DerivativeType.valueOf(derivative);
-        gradient = switch (op) {
+        DerivativeType kind = DerivativeType.valueOf(derivative);
+        gradient = switch (kind) {
             case PREWITT -> () -> GradientPrewitt.process(input, derivX, derivY, border);
             case SOBEL -> () -> GradientSobel.process(input, derivX, derivY, border);
             case SCHARR -> () -> GradientScharr.process(input, derivX, derivY, border);
@@ -51,7 +50,7 @@ public class GradientBenchmark extends ImplementationBenchmark {
             case TWO_0 -> () -> GradientTwo0.process(input, derivX, derivY, border);
             case TWO_1 -> () -> GradientTwo1.process(input, derivX, derivY, border);
         };
-        checkHandled(BOverrideGradient.invokeNative(op, input, derivX, derivY, border));
+        checkHandled(BOverrideGradient.invokeNative(kind, input, derivX, derivY, border));
     }
 
     @Benchmark @Hook(type = BOverrideGradient.class, field = "gradient", by = "derivative")

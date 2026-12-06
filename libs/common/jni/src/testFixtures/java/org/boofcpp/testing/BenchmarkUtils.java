@@ -29,7 +29,11 @@ public class BenchmarkUtils {
     /// Synthetic stereo pair for the block matching benchmarks: the test image downsampled by 6 to 672x504, and the
     /// left image shifted by [#STEREO_SHIFT] pixels plus uniform noise in `[-3,3]` as the right image
     public static GrayU8[] stereoPair() {
-        GrayU8 full = ConvertBufferedImage.convertFrom(loadImage(TEST_IMAGE), (GrayU8)null);
+        return stereoPair(ConvertBufferedImage.convertFrom(loadImage(TEST_IMAGE), (GrayU8)null));
+    }
+
+    /// The stereo pair of [#stereoPair()] made from 'full', the test image
+    public static GrayU8[] stereoPair( GrayU8 full ) {
         GrayU8 left = new GrayU8(full.width/6, full.height/6);
         AverageDownSampleOps.down(full, 6, left);
         var rand = new Random(0xBEEF);

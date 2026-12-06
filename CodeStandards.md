@@ -66,6 +66,8 @@
   - JMH benchmarks are in `libs/benchmark` and call BoofCV's API, so they time what users get. A benchmark method is
     one op, named after it, e.g. `global_otsu`, with a `@Hook` naming the hook field it uses. The implementation,
     image type and other settings are `@Param`s
+  - A benchmark creates its op in `setup(String op)`, or the `@State` argument of its methods does in
+    `OpState.setup()`. Runners other than JMH call them, e.g. Android's
   - `BenchmarkRunner` runs each op once for BoofCV's Java code and for each variant that has a hook for it. Only a
     run of every op is saved, in `results/benchmark/<profile>`, which `benchmarkReport` compares
   - A short benchmark is written on one line
@@ -104,6 +106,7 @@ libs/
   strict/   Results identical to BoofCV
   fast/     Results within floating point tolerance of BoofCV
   benchmark/ JMH benchmarks of BoofCV's Java code and every variant
+  benchmark-android/ The same benchmarks on Android, with AndroidX Microbenchmark
 android/    One module that packages the native libraries of every variant
 benchmark/  C++ benchmarks
 datasets/   Test images
