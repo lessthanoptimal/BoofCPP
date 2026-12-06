@@ -110,7 +110,7 @@ Publishing fails if a native library wasn't built from the checked out commit, s
 
 ## Android
 
-See [Android.md](Android.md) for building the AAR, benchmarks on a device and known issues.
+See [Android.md](Android.md) for building the AAR, unit tests and benchmarks on a device, and known issues.
 
 # Performance Benchmarks
 

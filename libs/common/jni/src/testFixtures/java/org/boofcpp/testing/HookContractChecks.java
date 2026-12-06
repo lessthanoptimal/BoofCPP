@@ -35,6 +35,7 @@ import java.util.function.Function;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.fail;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /// The contract of every hook a variant registers with BoofCV: each function either finishes or throws a
 /// RuntimeException, which makes BoofCV use its Java code. Anything else, e.g. an UnsatisfiedLinkError from a missing
@@ -99,8 +100,9 @@ public abstract class HookContractChecks extends BoofCPPStandardJUnit {
     /// [HookTags]. After [#registerHooks()], each
     /// BOOFCPP_OVERRIDE field is claimed by one class and registered, and holds an instance of the class, or creates
     /// one if it's a factory; every BOverride interface the class implements has a tagged field; a BOOFCPP_IGNORE class
-    /// isn't registered
+    /// isn't registered. Skipped where the sources aren't, e.g. on Android
     @Test public void hookTagsMatchRegistration() throws Exception {
+        assumeTrue(new File("src/main/java").isDirectory(), "No sources in " + new File("").getAbsolutePath());
         BOverrideManager.clear();
         registerHooks();
 

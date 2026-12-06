@@ -1,6 +1,6 @@
 # Android
 
-BoofCPP's Android tooling: the AAR with the native libraries and the benchmarks on a device. How to add BoofCPP to an
+BoofCPP's Android tooling: the AAR with the native libraries, and the unit tests and benchmarks on a device. How to add BoofCPP to an
 app is in the [readme](readme.md#adding-boofcpp-to-your-project).
 
 The Android modules are only included when an Android SDK is found (`ANDROID_HOME`, `ANDROID_SDK_ROOT` or `sdk.dir`
@@ -15,6 +15,19 @@ requires NDK 27.0.12077973 and CMake 3.22.1 from the SDK manager:
 sdkmanager "ndk;27.0.12077973" "cmake;3.22.1"
 ./gradlew :boofcpp-android:publishToMavenLocal
 ```
+
+# Unit Tests
+
+`libs/test-android` runs the JUnit 5 tests of common, strict and fast on a device with the
+[android-junit](https://github.com/mannodermaus/android-junit5) plugin, so the results are checked against BoofCV's
+Java code as Android runs it. It builds the native libraries itself, as `boofcpp-android` does, with the test-only
+`JNIBoofCPPCommonTest`. The device needs Android 8 (API 26) or newer.
+
+```bash
+./gradlew :boofcpp-test-android:connectedReleaseAndroidTest
+```
+
+Tests of the source files, e.g. `TestEnforceCodeStandards`, don't run on the device.
 
 # Benchmarks
 

@@ -107,6 +107,7 @@ libs/
   fast/     Results within floating point tolerance of BoofCV
   benchmark/ JMH benchmarks of BoofCV's Java code and every variant
   benchmark-android/ The same benchmarks on Android, with AndroidX Microbenchmark
+  test-android/ The JUnit tests of common, strict and fast on Android
 android/    One module that packages the native libraries of every variant
 benchmark/  C++ benchmarks
 datasets/   Test images
