@@ -9,6 +9,7 @@ gversion = "1.11.0"
 android-gradle-plugin = "8.9.0"
 nexus-publish = "2.0.0"
 androidx-benchmark = "1.4.1"
+android-junit = "2.0.2"
 
 [libraries]
 boofcv-ip = { module = "org.boofcv:boofcv-ip", version.ref = "boofcv" }
@@ -31,4 +32,5 @@ gversion-plugin = { module = "com.peterabeles.gversion:com.peterabeles.gversion.
 
 [plugins]
 android-library = { id = "com.android.library", version.ref = "android-gradle-plugin" }
+android-junit = { id = "de.mannodermaus.android-junit", version.ref = "android-junit" }
 nexus-publish = { id = "io.github.gradle-nexus.publish-plugin", version.ref = "nexus-publish" }
