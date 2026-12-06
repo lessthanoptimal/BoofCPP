@@ -9,6 +9,7 @@ import boofcv.struct.image.ImageGray;
 import org.boofcpp.benchmark.Hook;
 import org.boofcpp.benchmark.Images;
 import org.boofcpp.benchmark.ImplementationBenchmark;
+import org.boofcpp.benchmark.OpState;
 import org.openjdk.jmh.annotations.*;
 import org.openjdk.jmh.infra.BenchmarkParams;
 
@@ -22,15 +23,24 @@ public class ThresholdingBenchmark extends ImplementationBenchmark {
     boolean localBlocks = false;
 
     /// Input image and the op's filter for it
-    public abstract static class Thresholding {
+    public abstract static class Thresholding implements OpState {
         ImageGray input;
         GrayU8 output;
         InputToBinary filter;
 
-        void create( ThresholdingBenchmark benchmark, BenchmarkParams params, String type ) {
-            String op = benchmark.setupImplementation(params);
-            input = Images.testImage(type);
-            filter = benchmark.checked(benchmark.create(op, input.getClass()));
+        /// The image type, e.g. "U8"
+        abstract String type();
+
+        /// JMH's setup of a trial, which calls [#setup(ImplementationBenchmark, String)]
+        @Setup public void setupTrial( ThresholdingBenchmark benchmark, BenchmarkParams params ) {
+            setup(benchmark, op(params));
+        }
+
+        @Override public void setup( ImplementationBenchmark benchmark, String op ) {
+            var thresholding = (ThresholdingBenchmark)benchmark;
+            thresholding.setupImplementation();
+            input = Images.testImage(type());
+            filter = thresholding.checked(thresholding.create(op, input.getClass()));
             output = new GrayU8(input.width, input.height);
         }
 
@@ -43,9 +53,7 @@ public class ThresholdingBenchmark extends ImplementationBenchmark {
         @Param({"U8", "U16", "S16", "S32", "F32", "F64"})
         public String type;
 
-        @Setup public void setup( ThresholdingBenchmark benchmark, BenchmarkParams params ) {
-            create(benchmark, params, type);
-        }
+        @Override String type() { return type; }
     }
 
     /// Types of the local mean and Gaussian thresholds
@@ -54,9 +62,7 @@ public class ThresholdingBenchmark extends ImplementationBenchmark {
         @Param({"U8", "U16", "F32"})
         public String type;
 
-        @Setup public void setup( ThresholdingBenchmark benchmark, BenchmarkParams params ) {
-            create(benchmark, params, type);
-        }
+        @Override String type() { return type; }
     }
 
     /// Types of the block min-max and mean thresholds
@@ -65,9 +71,7 @@ public class ThresholdingBenchmark extends ImplementationBenchmark {
         @Param({"U8", "F32"})
         public String type;
 
-        @Setup public void setup( ThresholdingBenchmark benchmark, BenchmarkParams params ) {
-            create(benchmark, params, type);
-        }
+        @Override String type() { return type; }
     }
 
     /// Every gray type, for thresholds that BoofCV converts the input of first
@@ -76,9 +80,7 @@ public class ThresholdingBenchmark extends ImplementationBenchmark {
         @Param({"U8", "S8", "U16", "S16", "S32", "S64", "F32", "F64"})
         public String type;
 
-        @Setup public void setup( ThresholdingBenchmark benchmark, BenchmarkParams params ) {
-            create(benchmark, params, type);
-        }
+        @Override String type() { return type; }
     }
 
     /// Only F32, for thresholds that BoofCV converts every other image type to F32 for first, which takes a negligible
@@ -88,9 +90,7 @@ public class ThresholdingBenchmark extends ImplementationBenchmark {
         @Param({"F32"})
         public String type;
 
-        @Setup public void setup( ThresholdingBenchmark benchmark, BenchmarkParams params ) {
-            create(benchmark, params, type);
-        }
+        @Override String type() { return type; }
     }
 
     /// Only U8, for thresholds that BoofCV converts every other image type to U8 for first, which takes a negligible
@@ -100,9 +100,7 @@ public class ThresholdingBenchmark extends ImplementationBenchmark {
         @Param({"U8"})
         public String type;
 
-        @Setup public void setup( ThresholdingBenchmark benchmark, BenchmarkParams params ) {
-            create(benchmark, params, type);
-        }
+        @Override String type() { return type; }
     }
 
     InputToBinary create( String op, Class imageType ) {

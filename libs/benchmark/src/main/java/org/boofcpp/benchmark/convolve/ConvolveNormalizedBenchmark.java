@@ -10,7 +10,6 @@ import org.boofcpp.benchmark.Hook;
 import org.boofcpp.benchmark.Images;
 import org.boofcpp.benchmark.ImplementationBenchmark;
 import org.openjdk.jmh.annotations.*;
-import org.openjdk.jmh.infra.BenchmarkParams;
 
 /// Normalized convolutions of the test image with Gaussian kernels, with BoofCV's GConvolveImageOps
 @State(Scope.Benchmark)
@@ -26,8 +25,8 @@ public class ConvolveNormalizedBenchmark extends ImplementationBenchmark {
     Kernel1D kernel1D;
     Kernel2D kernel2D;
 
-    @Setup public void setup( BenchmarkParams params ) {
-        String op = setupImplementation(params);
+    @Override public void setup( String op ) {
+        setupImplementation();
         input = Images.testImage(type);
         output = (ImageGray)input.createSameShape();
         kernel1D = FactoryKernelGaussian.gaussian1D(input.getClass(), -1, radius);

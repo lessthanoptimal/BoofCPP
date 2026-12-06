@@ -12,7 +12,6 @@ import org.boofcpp.benchmark.Hook;
 import org.boofcpp.benchmark.Images;
 import org.boofcpp.benchmark.ImplementationBenchmark;
 import org.openjdk.jmh.annotations.*;
-import org.openjdk.jmh.infra.BenchmarkParams;
 
 /// Non-maximum suppression created by BoofCV's FactoryFeatureExtractor. The intensity image is the test image minus
 /// its Gaussian blur, which has local minimums and maximums
@@ -31,8 +30,8 @@ public class NonMaxBenchmark extends ImplementationBenchmark {
     NonMaxSuppression<QueueCorner> alg;
     QueueCorner foundMin = new QueueCorner(), foundMax = new QueueCorner();
 
-    @Setup public void setup( BenchmarkParams params ) {
-        setupImplementation(params);
+    @Override public void setup( String op ) {
+        setupImplementation();
         var gray = (GrayF32)Images.testImage("F32");
         GrayF32 blurred = BlurImageOps.gaussian(gray, null, -1, 3, null);
         intensity = gray.createSameShape();

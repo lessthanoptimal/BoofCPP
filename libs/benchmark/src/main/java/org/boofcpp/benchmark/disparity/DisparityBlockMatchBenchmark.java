@@ -11,8 +11,8 @@ import boofcv.struct.image.ImageGray;
 import org.boofcpp.benchmark.Hook;
 import org.boofcpp.benchmark.Images;
 import org.boofcpp.benchmark.ImplementationBenchmark;
+import org.boofcpp.benchmark.OpState;
 import org.openjdk.jmh.annotations.*;
-import org.openjdk.jmh.infra.BenchmarkParams;
 
 /// Stereo block matching with BoofCV's FactoryStereoDisparity of the stereo pair from [Images#stereoPair], with the
 /// default configuration: subpixel and every check on. Each error type has the image types its op lists, and its own
@@ -20,17 +20,28 @@ import org.openjdk.jmh.infra.BenchmarkParams;
 @SuppressWarnings({"rawtypes", "unchecked"})
 public class DisparityBlockMatchBenchmark extends ImplementationBenchmark {
     /// Stereo pair and block matching of a configuration
-    public abstract static class Matching {
+    public abstract static class Matching implements OpState {
         ImageGray left, right;
         StereoDisparity alg;
 
-        void create( DisparityBlockMatchBenchmark benchmark, BenchmarkParams params, String type,
-                     ConfigDisparityBM config ) {
-            benchmark.setupImplementation(params);
-            ImageGray[] pair = Images.stereoPair(type);
+        /// The image type, e.g. "U8"
+        abstract String type();
+
+        abstract ConfigDisparityBM config();
+
+        /// JMH's setup of a trial, which calls [#setup(ImplementationBenchmark, String)]
+        @Setup public void setupTrial( DisparityBlockMatchBenchmark benchmark ) {
+            setup(benchmark, null);
+        }
+
+        /// The op is the same for each configuration, so 'op' isn't used
+        @Override public void setup( ImplementationBenchmark benchmark, String op ) {
+            var matching = (DisparityBlockMatchBenchmark)benchmark;
+            matching.setupImplementation();
+            ImageGray[] pair = Images.stereoPair(type());
             left = pair[0];
             right = pair[1];
-            alg = benchmark.checked(FactoryStereoDisparity.blockMatch(config, left.getClass(), GrayF32.class));
+            alg = matching.checked(FactoryStereoDisparity.blockMatch(config(), left.getClass(), GrayF32.class));
         }
     }
 
@@ -42,10 +53,12 @@ public class DisparityBlockMatchBenchmark extends ImplementationBenchmark {
         @Param({"U8", "U16", "S16", "F32"})
         public String type;
 
-        @Setup public void setup( DisparityBlockMatchBenchmark benchmark, BenchmarkParams params ) {
+        @Override String type() { return type; }
+
+        @Override ConfigDisparityBM config() {
             var config = new ConfigDisparityBM();
             config.errorType = DisparityError.valueOf(error);
-            create(benchmark, params, type, config);
+            return config;
         }
     }
 
@@ -58,10 +71,12 @@ public class DisparityBlockMatchBenchmark extends ImplementationBenchmark {
         @Param({"F32"})
         public String type;
 
-        @Setup public void setup( DisparityBlockMatchBenchmark benchmark, BenchmarkParams params ) {
+        @Override String type() { return type; }
+
+        @Override ConfigDisparityBM config() {
             var config = new ConfigDisparityBM();
             config.errorType = DisparityError.valueOf(error);
-            create(benchmark, params, type, config);
+            return config;
         }
     }
 
@@ -76,11 +91,13 @@ public class DisparityBlockMatchBenchmark extends ImplementationBenchmark {
         @Param({"U8", "U16", "F32"})
         public String type;
 
-        @Setup public void setup( DisparityBlockMatchBenchmark benchmark, BenchmarkParams params ) {
+        @Override String type() { return type; }
+
+        @Override ConfigDisparityBM config() {
             var config = new ConfigDisparityBM();
             config.errorType = DisparityError.CENSUS;
             config.configCensus.variant = CensusVariants.valueOf(variant);
-            create(benchmark, params, type, config);
+            return config;
         }
     }
 

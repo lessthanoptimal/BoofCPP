@@ -26,13 +26,27 @@ public abstract class ImplementationBenchmark {
     @Param({"1"})
     public int threads;
 
-    /// Registers the implementation's hooks and sets the threads, then returns the name of the op being run. Call it
-    /// before creating the op, since BoofCV picks hooks and concurrent code when an op is created
-    protected String setupImplementation( BenchmarkParams params ) {
+    /// JMH's setup of a trial, which calls [#setup(String)]
+    @Setup public void setupTrial( BenchmarkParams params ) {
+        setup(op(params));
+    }
+
+    /// Registers the implementation's hooks, sets the threads and creates 'op', the name of the benchmark method, e.g.
+    /// "mean". Runners other than JMH set the `@Param` fields then call it. Benchmarks whose own `@State` classes create
+    /// the op don't override it
+    public void setup( String op ) {}
+
+    /// Registers the implementation's hooks and sets the threads. Call it before creating the op, since BoofCV picks
+    /// hooks and concurrent code when an op is created
+    protected void setupImplementation() {
         Implementation.valueOf(impl).register();
         NativeConcurrency.setMaxThreads(threads);
         BoofConcurrency.USE_CONCURRENT = threads > 1;
         BoofConcurrency.setMaxThreads(threads);
+    }
+
+    /// Name of the op JMH runs, e.g. "mean"
+    protected static String op( BenchmarkParams params ) {
         String benchmark = params.getBenchmark();
         return benchmark.substring(benchmark.lastIndexOf('.') + 1);
     }

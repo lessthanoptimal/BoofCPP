@@ -9,7 +9,6 @@ import boofcv.struct.image.ImageGray;
 import org.boofcpp.benchmark.Hook;
 import org.boofcpp.benchmark.ImplementationBenchmark;
 import org.openjdk.jmh.annotations.*;
-import org.openjdk.jmh.infra.BenchmarkParams;
 
 import java.util.Random;
 
@@ -31,8 +30,8 @@ public class AverageDownSampleBenchmark extends ImplementationBenchmark {
 
     ImageGray input, output;
 
-    @Setup public void setup( BenchmarkParams params ) {
-        setupImplementation(params);
+    @Override public void setup( String op ) {
+        setupImplementation();
         ImageDataType dataType = ImageDataType.valueOf(type);
         input = GeneralizedImageOps.createSingleBand(dataType, size, size);
         GImageMiscOps.fillUniform(input, new Random(234), dataType.isSigned() ? -100 : 0,
