@@ -38,6 +38,8 @@ fun hasAndroidSdk(): Boolean {
 if (hasAndroidSdk()) {
     include("boofcpp-android")
     project(":boofcpp-android").projectDir = file("android")
+    include("boofcpp-benchmark-android")
+    project(":boofcpp-benchmark-android").projectDir = file("libs/benchmark-android")
 } else {
-    logger.warn("Skipping boofcpp-android because no Android SDK was found (ANDROID_HOME, ANDROID_SDK_ROOT or local.properties sdk.dir)")
+    logger.warn("Skipping boofcpp-android and boofcpp-benchmark-android because no Android SDK was found (ANDROID_HOME, ANDROID_SDK_ROOT or local.properties sdk.dir)")
 }

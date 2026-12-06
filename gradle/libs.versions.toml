@@ -8,17 +8,20 @@ bytebuddy = "1.17.7"
 gversion = "1.11.0"
 android-gradle-plugin = "8.9.0"
 nexus-publish = "2.0.0"
+androidx-benchmark = "1.4.1"
 
 [libraries]
 boofcv-ip = { module = "org.boofcv:boofcv-ip", version.ref = "boofcv" }
 boofcv-ip-multiview = { module = "org.boofcv:boofcv-ip-multiview", version.ref = "boofcv" }
 boofcv-io = { module = "org.boofcv:boofcv-io", version.ref = "boofcv" }
+boofcv-android = { module = "org.boofcv:boofcv-android", version.ref = "boofcv" }
 junit-bom = { module = "org.junit:junit-bom", version.ref = "junit" }
 junit-jupiter-api = { module = "org.junit.jupiter:junit-jupiter-api" }
 junit-jupiter-engine = { module = "org.junit.jupiter:junit-jupiter-engine" }
 junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher" }
 jmh-core = { module = "org.openjdk.jmh:jmh-core", version.ref = "jmh" }
 jmh-generator-annprocess = { module = "org.openjdk.jmh:jmh-generator-annprocess", version.ref = "jmh" }
+androidx-benchmark-junit4 = { module = "androidx.benchmark:benchmark-junit4", version.ref = "androidx-benchmark" }
 jabel = { module = "com.pkware.jabel:jabel-javac-plugin", version.ref = "jabel" }
 # Jabel's Byte Buddy must read Java 25 classes
 bytebuddy = { module = "net.bytebuddy:byte-buddy", version.ref = "bytebuddy" }

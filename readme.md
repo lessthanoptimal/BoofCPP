@@ -110,14 +110,7 @@ Publishing fails if a native library wasn't built from the checked out commit, s
 
 ## Android
 
-The Android module is only included when an Android SDK is found (`ANDROID_HOME`, `ANDROID_SDK_ROOT` or `sdk.dir`
-in `local.properties`). Without it everything else still builds. It requires NDK 27.0.12077973 and CMake 3.22.1
-from the SDK manager:
-
-```bash
-sdkmanager "ndk;27.0.12077973" "cmake;3.22.1"
-./gradlew :boofcpp-android:publishToMavenLocal
-```
+See [Android.md](Android.md) for building the AAR, benchmarks on a device and known issues.
 
 # Performance Benchmarks
 
@@ -153,6 +146,8 @@ written after each op, and `-Presume` continues an interrupted run from the firs
 ./gradlew :boofcpp-benchmark:benchmarkReport -Presults=<dir>
 ```
 Writes an HTML and Markdown report of saved results. `-Phelp` lists the options.
+
+On Android, see [Android.md](Android.md#benchmarks).
 
 # Architecture Profile
 

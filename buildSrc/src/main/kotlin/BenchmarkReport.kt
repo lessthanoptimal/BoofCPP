@@ -331,7 +331,7 @@ object BenchmarkReport {
             val byImpl = rows.filter { it.op == op && it.params == values }.associateBy { it.impl }
             val java = byImpl["java"]
             val cells = listOf(op) + params.map { values[it] ?: "" } +
-                    present.map { impl -> byImpl[impl]?.let { "${number(it.score)} ± ${error(it)}" } ?: "" } +
+                    present.map { impl -> byImpl[impl]?.let { number(it.score) + error(it) } ?: "" } +
                     faster.map { impl -> speedup(java, byImpl[impl]) }
             out.append(cells.joinToString(" | ", "| ", " |\n"))
         }
@@ -364,9 +364,9 @@ object BenchmarkReport {
     fun number( value: Double ): String =
         if (value.isNaN()) "NaN" else String.format(Locale.ROOT, "%.${decimals(value)}f", value)
 
-    /// The error with as many decimals as the score
+    /// ` ± error`, with as many decimals as the score, or nothing without an error, e.g. Android's results
     private fun error( result: Result ): String =
-        if (result.error.isNaN()) "NaN" else String.format(Locale.ROOT, "%.${decimals(result.score)}f", result.error)
+        if (result.error.isNaN()) "" else String.format(Locale.ROOT, " ± %.${decimals(result.score)}f", result.error)
 
     private fun decimals( value: Double ): Int = when {
         value.isNaN() || abs(value) >= 100 -> 0
