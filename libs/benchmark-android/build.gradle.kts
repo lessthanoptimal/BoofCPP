@@ -49,10 +49,50 @@ dependencies {
     androidTestImplementation(libs.androidx.benchmark.junit4)
 }
 
-// Converts the results of connectedReleaseAndroidTest into the saved results of a profile, -Pprofile=<name>, which
-// benchmarkReport reads
+// The saved results of the profile -Pprofile=<name>, which benchmarkReport reads. With -Presume the tests whose results
+// are saved are skipped and the new results are added to them
+val profile = providers.gradleProperty("profile").orNull?.let { rootProject.file("results/benchmark/$it") }
+val resumeRun = providers.gradleProperty("resume").isPresent
+
+// The local copy of the results on the device
+val deviceResults = layout.buildDirectory.dir("androidBenchmark")
+val saveResultsCommand = AndroidBenchmarkRun.command(":boofcpp-benchmark-android:androidBenchmarkResults",
+    mapOf("profile" to (providers.gradleProperty("profile").orNull ?: "<name>")))
+// This build's command with -Pdiscard
+val discardRunCommand = AndroidBenchmarkRun.command(gradle.startParameter.taskNames.joinToString(" "),
+    gradle.startParameter.projectProperties + ("discard" to ""))
+
+val runTask = tasks.register<AndroidBenchmarkRunTask>("androidBenchmarkRun") {
+    description = "Installs and runs the benchmarks, then copies their results into build/androidBenchmark"
+    dependsOn("installReleaseAndroidTest")
+    adb = androidComponents.sdkComponents.adb
+    testClass = "org.boofcpp.benchmark.android.AndroidBenchmarks"
+    data = deviceResults
+    profile?.let { results = it }
+    resume = resumeRun
+    discard = providers.gradleProperty("discard").isPresent
+    saveCommand = saveResultsCommand
+    discardCommand = discardRunCommand
+}
+
+androidComponents {
+    onVariants(selector().withBuildType("release")) { variant ->
+        val test = variant.androidTest ?: return@onVariants
+        runTask.configure {
+            applicationId = test.applicationId
+            runner = test.instrumentationRunner
+            arguments.putAll(test.instrumentationRunnerArguments)
+            // -Pandroid.testInstrumentationRunnerArguments.<name>=<value>, as connectedAndroidTest takes them
+            arguments.putAll(providers.gradlePropertiesPrefixedBy("android.testInstrumentationRunnerArguments.")
+                .map { it.mapKeys { e -> e.key.removePrefix("android.testInstrumentationRunnerArguments.") } })
+        }
+    }
+}
+
+// Converts the results copied from the device into the saved results of the profile
 tasks.register<AndroidBenchmarkResultsTask>("androidBenchmarkResults") {
-    description = "Saves the results of connectedReleaseAndroidTest in results/benchmark/<profile>"
-    data = layout.buildDirectory.dir("outputs/connected_android_test_additional_output")
-    providers.gradleProperty("profile").orNull?.let { results = rootProject.file("results/benchmark/$it") }
+    description = "Saves the results of androidBenchmarkRun in results/benchmark/<profile>"
+    data = deviceResults
+    resume = resumeRun
+    profile?.let { results = it }
 }

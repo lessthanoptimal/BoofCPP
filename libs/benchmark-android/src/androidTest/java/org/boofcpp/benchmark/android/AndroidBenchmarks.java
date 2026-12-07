@@ -25,7 +25,6 @@ import org.boofcpp.benchmark.feature.NonMaxBenchmark;
 import org.boofcpp.benchmark.misc.AverageDownSampleBenchmark;
 import org.boofcpp.benchmark.misc.AverageDownSampleGeneralBenchmark;
 import org.boofcpp.benchmark.threshold.ThresholdingBenchmark;
-import org.junit.AfterClass;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -58,7 +57,7 @@ import kotlin.Unit;
 /// `@State` arguments of its method. A test's name has the benchmark method, see [#shortName], and the parameters,
 /// e.g. `time[benchmark=Blur.mean,impl=strict,threads=1,type=U8]`, which androidBenchmarkResults reads from AndroidX's
 /// results. Names are short because AndroidX names files after them, at most 200 characters. Each implementation's
-/// `<impl>.metadata.json` is written next to them
+/// `<impl>.metadata.json` is written next to them after each test, so a stopped run keeps it
 @RunWith(Parameterized.class)
 public class AndroidBenchmarks {
     /// Benchmarks whose ops are timed. Their ops are created by [ImplementationBenchmark#setup(String)] or by the
@@ -91,9 +90,10 @@ public class AndroidBenchmarks {
                 String benchmark = type.getName() + "." + method.getName();
                 for (Implementation implementation : BenchmarkRunner.implementationsOf(benchmark)) {
                     for (String count : threads) {
-                        for (String other : others)
-                            cases.add("benchmark=" + shortName(type, method.getName()) + ",impl=" + implementation + ",threads=" + count +
-                                    other);
+                        for (String other : others) {
+                            cases.add("benchmark=" + shortName(type, method.getName()) + ",impl=" +
+                                    implementation + ",threads=" + count + other);
+                        }
                     }
                 }
             }
@@ -131,10 +131,11 @@ public class AndroidBenchmarks {
             }
             return Unit.INSTANCE;
         });
+        writeMetadata();
     }
 
     /// Writes the metadata of each implementation that was timed
-    @AfterClass public static void writeMetadata() throws Exception {
+    static void writeMetadata() throws Exception {
         Map<String, Hook> hooks = new LinkedHashMap<>();
         for (Class<? extends ImplementationBenchmark> type : BENCHMARKS) {
             for (Method method : benchmarkMethods(type)) {

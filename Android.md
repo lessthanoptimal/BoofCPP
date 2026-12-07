@@ -1,7 +1,7 @@
 # Android
 
-BoofCPP's Android tooling: the AAR with the native libraries, and the unit tests and benchmarks on a device. How to add BoofCPP to an
-app is in the [readme](readme.md#adding-boofcpp-to-your-project).
+BoofCPP's Android tooling: the AAR with the native libraries, and the unit tests and benchmarks on a device. How to
+add BoofCPP to an app is in the [readme](readme.md#adding-boofcpp-to-your-project).
 
 The Android modules are only included when an Android SDK is found (`ANDROID_HOME`, `ANDROID_SDK_ROOT` or `sdk.dir`
 in `local.properties`). Without it everything else still builds.
@@ -34,20 +34,63 @@ Tests of the source files, e.g. `TestEnforceCodeStandards`, don't run on the dev
 `libs/benchmark-android` times the JMH benchmarks of `libs/benchmark` listed in its `AndroidBenchmarks` with AndroidX
 Microbenchmark. Like `benchmarkRun`, each op runs once with BoofCV's Java code and once for each library that has a
 native hook for it, with 1 thread, half the cores and every core. Connect one device with USB debugging, unlocked and
-charging, then:
+charging, with its screen saver off, which otherwise hides AndroidX's activity and fails each test after 45 seconds.
+Then:
 
 ```bash
-./gradlew :boofcpp-benchmark-android:connectedReleaseAndroidTest # installs and runs the benchmarks
+./gradlew :boofcpp-benchmark-android:androidBenchmarkRun # installs and runs the benchmarks, copies their results
 ./gradlew :boofcpp-benchmark-android:androidBenchmarkResults -Pprofile=my-phone # saves results/benchmark/my-phone
 ./gradlew :boofcpp-benchmark:benchmarkReport -Pprofile=my-phone # writes the reports and my-phone.hooks.csv
 ```
 
-Android runs them as instrumented tests, so each case is a test, e.g.
-`time[benchmark=org.boofcpp.benchmark.blur.BlurBenchmark.mean,impl=strict,threads=1,type=U8]`, and Gradle prints how
-many have finished. Each time is AndroidX's median, without an error. An app loads `my-phone.hooks.csv` with
-`HookTimes.load(InputStream)`, e.g. from its assets, see [Architecture Profile](readme.md#architecture-profile).
+`androidBenchmarkRun` runs the tests with `adb shell am instrument`, not AGP's `connectedAndroidTest`. AGP's test
+runner sends every test's result to Gradle in one gRPC message, which large runs push over gRPC's 4 MB limit, for
+reports these benchmarks don't use.
+
+Each case is a test, e.g. `time[benchmark=Blur.mean,impl=strict,threads=1,type=U8]`, and its time is AndroidX's
+median, without an error. The run prints each finished test, then the failed ones, which have no results, and copies
+the results into `build/androidBenchmark`. They stay on the device until the next run, which refuses to start while
+they aren't saved in the profile and prints the commands that save them or delete them with `-Pdiscard`.
+
+A stopped run is continued with `-Presume`, which skips the tests whose results are saved. Save its results with
+`-Presume` too, to add them to those saved. Results of another build of BoofCV or BoofCPP aren't added.
+
+```bash
+./gradlew :boofcpp-benchmark-android:androidBenchmarkRun -Presume -Pprofile=my-phone
+./gradlew :boofcpp-benchmark-android:androidBenchmarkResults -Presume -Pprofile=my-phone
+```
+
+An app loads `my-phone.hooks.csv` with `HookTimes.load(InputStream)`, e.g. from its assets, see
+[Architecture Profile](readme.md#architecture-profile).
+
+Instrumentation arguments are given as for `connectedAndroidTest`, e.g. to run only some tests with the
+[AndroidJUnitRunner](https://developer.android.com/reference/androidx/test/runner/AndroidJUnitRunner)'s `tests_regex`:
+
+```bash
+./gradlew :boofcpp-benchmark-android:androidBenchmarkRun \
+  -Pandroid.testInstrumentationRunnerArguments.tests_regex='benchmark=Blur\.mean,'
+```
+
+A dry run calls each op once, without timing it, which checks every test in a few minutes. AndroidX writes no times
+for it:
+
+```bash
+./gradlew :boofcpp-benchmark-android:androidBenchmarkRun \
+  -Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.dryRunMode.enable=true
+```
 
 # Known Issues
+
+## Process crashed on the first test
+
+If a run fails on its first test with "Instrumentation run failed due to Process crashed", Gradle's test runner from a
+run stopped with Ctrl-C may still be running. It uninstalls the app while the new run starts. `./gradlew --stop`
+doesn't stop it:
+
+```bash
+pkill -f com.google.testing.platform
+adb kill-server
+```
 
 ## Duplicate Kotlin classes
 
