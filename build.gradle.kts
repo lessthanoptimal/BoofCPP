@@ -4,14 +4,16 @@ plugins {
     alias(libs.plugins.nexus.publish)
 }
 
-// BoofCPP's version is BoofCV's while BoofCV is a SNAPSHOT, otherwise BoofCV's followed by -<n>, e.g. 1.30.0-1
+// BoofCPP's version is BoofCV's while BoofCV is a SNAPSHOT, otherwise BoofCV's followed by -<n>, e.g. 1.30.0-1, or by
+// -<n>-SNAPSHOT before -<n> is released
 val boofcvVersion: String = libs.versions.boofcv.get()
 val boofcppVersion: String = libs.versions.boofcpp.get()
 val versionMatches = if (boofcvVersion.endsWith("-SNAPSHOT")) boofcppVersion == boofcvVersion
-    else Regex(Regex.escape(boofcvVersion) + "-[1-9][0-9]*").matches(boofcppVersion)
+    else Regex(Regex.escape(boofcvVersion) + "-[1-9][0-9]*(-SNAPSHOT)?").matches(boofcppVersion)
 if (!versionMatches)
     throw GradleException("boofcpp = \"$boofcppVersion\" in gradle/libs.versions.toml doesn't match boofcv = " +
-            "\"$boofcvVersion\". It must be ${if (boofcvVersion.endsWith("-SNAPSHOT")) boofcvVersion else "$boofcvVersion-1, -2, ..."}")
+            "\"$boofcvVersion\". It must be " + if (boofcvVersion.endsWith("-SNAPSHOT")) boofcvVersion
+            else "$boofcvVersion-1, -2, ..., or $boofcvVersion-1-SNAPSHOT, ...")
 allprojects { version = boofcppVersion }
 
 // readme.md's dependency examples set the version with this line
