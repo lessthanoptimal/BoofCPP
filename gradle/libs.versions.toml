@@ -1,6 +1,8 @@
 [versions]
-boofcv = "1.6.1-SNAPSHOT"
-boofcpp = "1.6.1-SNAPSHOT"  # boofcv's version while it's a SNAPSHOT, else boofcv's + "-1", e.g. 1.30.0-1, then -2, ...
+boofcv = "1.7.0"
+# boofcpp is boofcv's version while boofcv is a SNAPSHOT, else boofcv's + "-N", e.g. 1.30.0-1, then -2, ...,
+# and "-N-SNAPSHOT" until release N
+boofcpp = "1.7.0-1-SNAPSHOT"
 junit = "5.14.4"
 jmh = "1.19"
 jabel = "1.0.1-1"

@@ -17,7 +17,7 @@ namespace boofcv {
     class ConvolveImageMean {
     public:
         /// Floating point running sums along y start over every VERTICAL_RESTART rows. BoofCV's
-        /// ImplConvolveBox.VERTICAL_RESTART
+        /// BoofDefaults.VERTICAL_RESTART
         static constexpr int32_t VERTICAL_RESTART = 64;
 
         /// Rows of the integer mean along x computed at once
