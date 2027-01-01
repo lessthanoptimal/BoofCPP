@@ -17,7 +17,7 @@ code that is 2x to 3x slower than the pure Java code.
 BoofCPP is on Maven Central, with native libraries for linux-x86_64, windows-x86_64, macosx-arm64 and Android. The main Java library is `boofcpp-strict`, and each platform's native libraries are in a jar with the platform as its classifier.
 
 ```kotlin
-val boofcppVersion = "1.7.0-1-SNAPSHOT"
+val boofcppVersion = "1.7.0-1"
 
 dependencies {
     implementation("org.boofcv:boofcpp-strict:$boofcppVersion")

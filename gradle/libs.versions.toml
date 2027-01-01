@@ -2,7 +2,7 @@
 boofcv = "1.7.0"
 # boofcpp is boofcv's version while boofcv is a SNAPSHOT, else boofcv's + "-N", e.g. 1.30.0-1, then -2, ...,
 # and "-N-SNAPSHOT" until release N
-boofcpp = "1.7.0-1-SNAPSHOT"
+boofcpp = "1.7.0-1"
 junit = "5.14.4"
 jmh = "1.19"
 jabel = "1.0.1-1"
